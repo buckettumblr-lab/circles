@@ -182,4 +182,3 @@ CREATE TABLE events (
   CONSTRAINT fk_events_post   FOREIGN KEY (post_id)   REFERENCES posts(id)   ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO schema_migrations (filename) VALUES ('001_init.sql');

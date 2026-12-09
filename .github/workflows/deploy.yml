@@ -1,0 +1,44 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, circles]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy app/ to /var/www/html/circles
+        run: |
+          set -euo pipefail
+          DEST=/var/www/html/circles
+          test -d "$DEST" || { echo "missing $DEST"; exit 1; }
+          # config.php and uploads/ live only on the server and are never touched
+          rsync -a --delete --exclude='config.php' --exclude='uploads/' app/ "$DEST/"
+          mkdir -p "$DEST/uploads"
+          echo "deployed $(git rev-parse --short HEAD) to $DEST"
+
+      - name: Run new database migrations (each file once)
+        run: |
+          set -euo pipefail
+          MY="mysql --defaults-file=/home/tor/.my.cnf"
+          $MY -e "CREATE TABLE IF NOT EXISTS schema_migrations (filename VARCHAR(190) NOT NULL PRIMARY KEY, applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+          shopt -s nullglob
+          for f in $(ls db/migrations/*.sql | sort); do
+            name=$(basename "$f")
+            done=$($MY -N -e "SELECT COUNT(*) FROM schema_migrations WHERE filename='$name'")
+            if [ "$done" = "0" ]; then
+              echo "applying $name"
+              $MY < "$f"
+              $MY -e "INSERT INTO schema_migrations (filename) VALUES ('$name')"
+            else
+              echo "skip $name (already applied)"
+            fi
+          done
