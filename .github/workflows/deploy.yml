@@ -20,9 +20,33 @@ jobs:
           set -euo pipefail
           DEST=/var/www/html/circles
           test -d "$DEST" || { echo "missing $DEST"; exit 1; }
+          command -v php >/dev/null || { echo "::error::PHP is not installed on this server"; exit 1; }
+          php -m | grep -qi '^pdo_mysql$' || { echo "::error::PHP extension pdo_mysql is missing"; exit 1; }
+          umask 022
           # config.php and uploads/ live only on the server and are never touched
-          rsync -a --delete --exclude='config.php' --exclude='uploads/' app/ "$DEST/"
-          mkdir -p "$DEST/uploads"
+          rsync -rlt --delete --exclude='config.php' --exclude='uploads/' app/ "$DEST/"
+          chmod 755 "$DEST"
+          mkdir -p "$DEST/uploads/avatars"
+          # create config.php once, from the MySQL client file of user tor
+          if [ ! -f "$DEST/config.php" ]; then
+            PASS=$(sed -n 's/^password=//p' /home/tor/.my.cnf | head -n1)
+            test -n "$PASS" || { echo "::error::no password in /home/tor/.my.cnf"; exit 1; }
+            PASS="$PASS" php -r '$p = getenv("PASS"); echo "<?php\nreturn [\n    \x27db_host\x27 => \x27localhost\x27,\n    \x27db_name\x27 => \x27circles\x27,\n    \x27db_user\x27 => \x27circles\x27,\n    \x27db_pass\x27 => ", var_export($p, true), ",\n    \x27allow_register\x27 => true,\n];\n";' > "$DEST/config.php"
+            echo "created config.php"
+          fi
+          # web server user (www-data) may read config.php and write uploads/
+          if command -v setfacl >/dev/null; then
+            chmod 600 "$DEST/config.php"
+            setfacl -m u:www-data:r "$DEST/config.php"
+            chmod 755 "$DEST/uploads" "$DEST/uploads/avatars"
+            setfacl -R -m u:www-data:rwx "$DEST/uploads"
+            setfacl -R -d -m u:www-data:rwx "$DEST/uploads"
+          else
+            echo "::warning::setfacl not found (sudo apt install acl); using open permissions"
+            chmod 644 "$DEST/config.php"
+            chmod 777 "$DEST/uploads" "$DEST/uploads/avatars"
+          fi
+          php -l "$DEST/index.php" >/dev/null
           echo "deployed $(git rev-parse --short HEAD) to $DEST"
 
       - name: Run new database migrations (each file once)
