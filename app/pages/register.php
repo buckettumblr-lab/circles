@@ -3,9 +3,8 @@ defined('BASE') || exit;
 
 if (me()) redirect(url('home'));
 
-global $CFG;
 $noUsers = (int)q('SELECT COUNT(*) FROM users')->fetchColumn() === 0;
-if (!($CFG['allow_register'] ?? true) && !$noUsers) {
+if (!allow_register() && !$noUsers) {
     flash('ตอนนี้ปิดรับสมัครสมาชิก ติดต่อผู้ดูแลระบบเพื่อขอบัญชี', 'warn');
     redirect(url('login'));
 }
@@ -47,6 +46,7 @@ page_start('สมัครสมาชิก');
     <h1>เข้าร่วม CircleS</h1>
     <?php if ($noUsers): ?><p class="note">บัญชีแรกจะเป็นผู้ดูแลระบบ</p><?php endif; ?>
     <?php if ($err): ?><ul class="error" role="alert"><?php foreach ($err as $x): ?><li><?= e($x) ?></li><?php endforeach; ?></ul><?php endif; ?>
+    <?php if (google_enabled()): ?><?= google_button('สมัครด้วย Google') ?><div class="or"><span>หรือ</span></div><?php endif; ?>
     <form method="post" class="form">
       <?= csrf_field() ?>
       <label for="username">ชื่อผู้ใช้ <small>a-z, 0-9, _ ใช้ตอนเข้าสู่ระบบ</small></label>

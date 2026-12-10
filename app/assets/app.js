@@ -78,3 +78,15 @@
     render();
   }
 }
+
+{
+  // ปุ่มคัดลอก
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-copy]');
+    if (!b) return;
+    const el = document.querySelector(b.dataset.copy);
+    if (!el) return;
+    try { await navigator.clipboard.writeText(el.value || el.textContent); } catch (err) { el.select && el.select(); document.execCommand && document.execCommand('copy'); }
+    const t = b.textContent; b.textContent = 'คัดลอกแล้ว'; setTimeout(() => { b.textContent = t; }, 1500);
+  });
+}
