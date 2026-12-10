@@ -93,7 +93,7 @@ $actNames = [
 ];
 $reasons = ['ส่งข้อความรบกวนผู้อื่น', 'โพสต์เนื้อหาไม่เหมาะสม', 'บัญชีปลอมหรือสแปม', 'เจ้าของบัญชีขอปิดชั่วคราว'];
 
-page_start('จัดการ ' . $u['display_name'], 'admin');
+page_start('จัดการ ' . $u['display_name'], 'admin', true);
 ?>
 <header class="head"><div><small><a href="<?= e(url('admin')) ?>">← จัดการผู้ใช้</a></small><h1>จัดการผู้ใช้</h1></div></header>
 

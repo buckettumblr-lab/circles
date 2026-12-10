@@ -25,7 +25,7 @@ $rows = q('SELECT t.*, u.username, u.display_name, u.avatar_path,
            ORDER BY t.admin_unread DESC, t.updated_at DESC LIMIT 200', $params)->fetchAll();
 $counts = q('SELECT status, COUNT(*) c FROM tickets GROUP BY status')->fetchAll(PDO::FETCH_KEY_PAIR);
 
-page_start('เรื่องที่แจ้ง', 'admin');
+page_start('เรื่องที่แจ้ง', 'admin', true);
 ?>
 <header class="head"><div><small><a href="<?= e(url('admin')) ?>">← หลังบ้าน</a></small><h1>เรื่องที่ผู้ใช้แจ้ง</h1></div></header>
 

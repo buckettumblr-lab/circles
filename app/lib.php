@@ -236,16 +236,17 @@ function icon(string $name): string
     return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' . $p . '</svg>';
 }
 
-function page_start(string $title, string $active = ''): void
+function page_start(string $title, string $active = '', bool $wide = false): void
 {
     $u = me();
     $f = flash();
     $b = $u ? badges($u) : [];
+    $GLOBALS['__wide'] = $wide;
     $nav = [
         ['home', 'หน้าแรก', url('home'), 'home', 0],
         ['messages', 'ข้อความ', url('messages'), 'chat', $b['messages'] ?? 0],
-        ['profile', 'โปรไฟล์', $u ? url('profile', ['u' => $u['username']]) : '#', 'user', 0],
         ['support', 'แจ้งปัญหา', url('support'), 'help', $b['support'] ?? 0],
+        ['profile', 'โปรไฟล์', $u ? url('profile', ['u' => $u['username']]) : '#', 'user', 0],
     ];
     if ($u && $u['role'] === 'admin') $nav[] = ['admin', 'หลังบ้าน', url('admin'), 'shield', $b['admin'] ?? 0];
     ?><!DOCTYPE html>
@@ -254,20 +255,31 @@ function page_start(string $title, string $active = ''): void
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($title) ?> · CircleS</title>
+<link rel="icon" href="<?= e(BASE) ?>assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="<?= e(BASE) ?>assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="<?= e(BASE) ?>assets/apple-touch-icon.png">
+<link rel="manifest" href="<?= e(BASE) ?>manifest.webmanifest">
+<meta name="theme-color" content="#FFFFFF">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=2">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=3">
 </head>
 <body class="<?= $u ? 'in' : 'out' ?>">
-<div class="app">
+<div class="app<?= $wide ? ' wide' : '' ?>">
 <?php if ($u): ?>
+<header class="rail-wrap">
 <nav class="rail" aria-label="เมนูหลัก">
-  <a class="brand" href="<?= e(url('home')) ?>"><?= logo() ?><span>CircleS</span></a>
+  <a class="brand" href="<?= e(url('home')) ?>" aria-label="CircleS หน้าแรก"><?= logo(36) ?></a>
   <?php foreach ($nav as [$key, $label, $href, $ic, $count]): ?>
-  <a class="nv<?= $active === $key ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $active === $key ? ' aria-current="page"' : '' ?>><?= icon($ic) ?><span><?= e($label) ?></span><?php if ($count): ?><b class="badge"><?= (int)$count ?></b><?php endif; ?></a>
+  <a class="nv<?= $active === $key ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $active === $key ? ' aria-current="page"' : '' ?>><span class="ic"><?= icon($ic) ?><?php if ($count): ?><b class="badge"><?= (int)$count > 99 ? '99+' : (int)$count ?></b><?php endif; ?></span><span class="lb"><?= e($label) ?></span></a>
   <?php endforeach; ?>
-  <form method="post" action="<?= e(url('logout')) ?>" class="out-form"><?= csrf_field() ?><button class="nv" type="submit"><?= icon('logout') ?><span>ออกจากระบบ</span></button></form>
+  <a class="post-btn" href="<?= e(BASE) ?>demo/timeline.html" title="ระบบโพสต์จริงยังไม่เปิด ใช้ต้นแบบไปก่อน"><span class="lb">โพสต์</span><span class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></a>
+  <div class="acct">
+    <a class="acct-who" href="<?= e(url('profile', ['u' => $u['username']])) ?>"><?= avatar($u, 40) ?><span class="lb"><b><?= e($u['display_name']) ?></b><small>@<?= e($u['username']) ?></small></span></a>
+    <form method="post" action="<?= e(url('logout')) ?>" class="lb"><?= csrf_field() ?><button class="acct-out" type="submit" title="ออกจากระบบ" aria-label="ออกจากระบบ"><?= icon('logout') ?></button></form>
+  </div>
 </nav>
+</header>
 <?php endif; ?>
 <main class="main">
 <?php if ($f): ?><div class="flash <?= e($f[0]) ?>" role="status"><?= nl2br(e($f[1])) ?></div><?php endif;
@@ -275,9 +287,44 @@ function page_start(string $title, string $active = ''): void
 
 function page_end(): void
 {
-    ?></main>
+    $u = me();
+    echo '</main>';
+    if ($u && empty($GLOBALS['__wide'])) {
+        $sugg = q("SELECT id, username, display_name, avatar_path FROM users WHERE status = 'active' AND id <> ? ORDER BY last_login_at IS NULL, last_login_at DESC LIMIT 5", [$u['id']])->fetchAll();
+        $openT = $u['role'] === 'admin' ? q("SELECT COUNT(*) FROM tickets WHERE status = 'open'")->fetchColumn() : 0;
+        ?>
+<aside class="side" aria-label="แถบข้าง">
+  <form method="get" action="<?= e(BASE) ?>" class="side-search" role="search">
+    <input type="hidden" name="p" value="home">
+    <label for="side-q" class="sr">ค้นหาคน</label>
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="side-q" name="q" placeholder="ค้นหาคน">
+  </form>
+  <?php if ($u['role'] === 'admin'): ?>
+  <section class="widget">
+    <h2>หลังบ้าน</h2>
+    <a class="w-row" href="<?= e(url('admin_tickets', ['s' => 'open'])) ?>"><span><b><?= (int)$openT ?> เรื่อง</b><small>รอแอดมินตอบ</small></span><span class="w-go">เปิดดู</span></a>
+    <a class="w-row" href="<?= e(url('admin')) ?>"><span><b>จัดการผู้ใช้</b><small>บทบาท ระงับ รีเซ็ตรหัสผ่าน</small></span><span class="w-go">เปิดดู</span></a>
+  </section>
+  <?php endif; ?>
+  <section class="widget">
+    <h2>คนในระบบ</h2>
+    <?php if (!$sugg): ?><p class="muted w-pad">ยังไม่มีผู้ใช้คนอื่น</p><?php endif; ?>
+    <?php foreach ($sugg as $s): ?>
+    <div class="w-row">
+      <a class="who" href="<?= e(url('profile', ['u' => $s['username']])) ?>"><?= avatar($s, 40) ?><span><b><?= e($s['display_name']) ?></b><small>@<?= e($s['username']) ?></small></span></a>
+      <a class="btn small dark" href="<?= e(url('messages', ['with' => $s['username']])) ?>">ทักทาย</a>
+    </div>
+    <?php endforeach; ?>
+    <a class="w-more" href="<?= e(url('home')) ?>">ดูทั้งหมด</a>
+  </section>
+  <p class="side-foot">CircleS · ต้นแบบ · <a href="<?= e(url('support')) ?>">แจ้งปัญหา</a></p>
+</aside>
+<?php
+    }
+    ?>
 </div>
-<script src="<?= e(BASE) ?>assets/app.js?v=2" defer></script>
+<script src="<?= e(BASE) ?>assets/app.js?v=3" defer></script>
 </body>
 </html><?php
 }

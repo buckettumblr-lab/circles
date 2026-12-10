@@ -41,9 +41,10 @@ if (is_post()) {
 page_start('สมัครสมาชิก');
 ?>
 <section class="auth">
+  <div class="auth-art" aria-hidden="true"><?= logo(380) ?></div>
   <div class="auth-card">
     <div class="auth-brand"><?= logo(56) ?><span>CircleS</span></div>
-    <h1>สมัครสมาชิก</h1>
+    <h1>เข้าร่วม CircleS</h1>
     <?php if ($noUsers): ?><p class="note">บัญชีแรกจะเป็นผู้ดูแลระบบ</p><?php endif; ?>
     <?php if ($err): ?><ul class="error" role="alert"><?php foreach ($err as $x): ?><li><?= e($x) ?></li><?php endforeach; ?></ul><?php endif; ?>
     <form method="post" class="form">
