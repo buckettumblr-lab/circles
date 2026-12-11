@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="512" height="512">
+  <g fill="none" stroke-width="3.4" transform="translate(2 6)">
+    <circle cx="15" cy="19" r="12" stroke="#7A4E2D"/>
+    <circle cx="27" cy="15" r="9" stroke="#F2B705"/>
+    <circle cx="35" cy="23" r="6" stroke="#3CCFAE"/>
+  </g>
+</svg>

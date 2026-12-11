@@ -18,7 +18,7 @@ $people = q("SELECT id, username, display_name, avatar_path, bio, role FROM user
 page_start('หน้าแรก', 'home');
 ?>
 <header class="head">
-  <div><small>CircleS</small><h1>สวัสดี <?= e($me['display_name']) ?></h1></div>
+  <div><h1>หน้าแรก</h1><small>สวัสดี <?= e($me['display_name']) ?></small></div>
 </header>
 
 <div class="tiles">

@@ -57,7 +57,7 @@ $canned = $asAdmin ? [
     'รีเซ็ตรหัสผ่านให้แล้ว ส่งรหัสชั่วคราวทางข้อความส่วนตัวครับ',
 ] : ['ยังใช้งานไม่ได้', 'ใช้ได้แล้ว ขอบคุณครับ', 'แนบข้อมูลเพิ่มเติม:'];
 
-page_start('#' . $t['id'] . ' ' . $t['subject'], $asAdmin ? 'admin' : 'support');
+page_start('#' . $t['id'] . ' ' . $t['subject'], $asAdmin ? 'admin' : 'support', $isAdmin);
 ?>
 <header class="head">
   <div>

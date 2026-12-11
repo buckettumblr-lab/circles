@@ -33,9 +33,10 @@ $canRegister = ($CFG['allow_register'] ?? true) || $noUsers;
 page_start('เข้าสู่ระบบ');
 ?>
 <section class="auth">
+  <div class="auth-art" aria-hidden="true"><?= logo(380) ?></div>
   <div class="auth-card">
     <div class="auth-brand"><?= logo(56) ?><span>CircleS</span></div>
-    <h1>เข้าสู่ระบบ</h1>
+    <h1>คุยกันในวง<br>ของคุณ</h1>
     <?php if ($noUsers): ?><p class="note">ยังไม่มีบัญชีในระบบ บัญชีแรกที่สมัครจะเป็นผู้ดูแลระบบ</p><?php endif; ?>
     <?php if ($err): ?><p class="error" role="alert"><?= e($err) ?></p><?php endif; ?>
     <form method="post" class="form">

@@ -70,7 +70,7 @@ $convos = q(
 
 $quick = ['สวัสดี', 'ได้เลย', 'ขอบคุณนะ', 'เดี๋ยวตอบนะ', 'โอเค เจอกัน'];
 
-page_start($with ? 'คุยกับ ' . $with['display_name'] : 'ข้อความ', 'messages');
+page_start($with ? 'คุยกับ ' . $with['display_name'] : 'ข้อความ', 'messages', true);
 ?>
 <div class="dm<?= $with ? ' open' : '' ?>">
   <aside class="dm-list card flat" aria-label="บทสนทนา">
