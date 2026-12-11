@@ -3,6 +3,13 @@ defined('BASE') || exit;
 
 $me = need_admin();
 
+if (is_post() && isset($_POST['pretty_off'])) {
+    check_csrf();
+    set_setting('pretty_urls', '0');
+    flash('กลับไปใช้ลิงก์แบบ ?p= แล้ว ระบบจะเปิดที่อยู่แบบสั้นอีกครั้งเองเมื่อเว็บเซิร์ฟเวอร์ส่งที่อยู่สั้นมาถึงได้');
+    redirect(url('admin_settings'));
+}
+
 if (is_post()) {
     check_csrf();
     $cid = post('google_client_id');
@@ -72,5 +79,14 @@ page_start('ตั้งค่าระบบ', 'admin');
     <li>ในช่อง <b>Authorized redirect URIs</b> วาง Redirect URI ด้านบน</li>
     <li>กด Create แล้วคัดลอก Client ID และ Client secret มาใส่ในหน้านี้</li>
   </ol>
+</section>
+<section class="card">
+  <h2>ที่อยู่หน้าแบบสั้น <?= pretty_urls() ? '<span class="tag st-ok">เปิดใช้งาน</span>' : '<span class="tag st-closed">ยังไม่เปิด</span>' ?></h2>
+  <?php if (pretty_urls()): ?>
+    <p>โปรไฟล์ใช้ที่อยู่ <code><?= e(public_base() . $me['username']) ?></code></p>
+    <form method="post" action="<?= e(url('admin_settings')) ?>"><?= csrf_field() ?><button class="btn small" name="pretty_off" value="1" type="submit">กลับไปใช้ลิงก์แบบ ?p=</button></form>
+  <?php else: ?>
+    <p class="muted">ตอนนี้ใช้ลิงก์แบบ <code>?p=profile&amp;u=ชื่อผู้ใช้</code> ต้องเปิด mod_rewrite และ AllowOverride All ของ /var/www/html/circles ใน Apache ก่อน ระบบจะเปลี่ยนเป็นแบบสั้นเองอัตโนมัติ</p>
+  <?php endif; ?>
 </section>
 <?php page_end();

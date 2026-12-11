@@ -60,9 +60,74 @@ function e($s): string
     return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 }
 
+// ---------- ที่อยู่หน้า (URL) ----------
+// เปิด rewrite ได้ -> /circles/username, /circles/messages, /circles/post/12
+// ยังไม่เปิด -> /circles/?p=profile&u=username (ใช้ได้เสมอ)
+function pretty_urls(): bool
+{
+    return setting('pretty_urls') === '1';
+}
+
+const ROUTE_PAGES = [
+    'home' => '', 'people' => 'people', 'circles' => 'circles', 'notifications' => 'notifications',
+    'messages' => 'messages', 'support' => 'support', 'ticket' => 'ticket',
+    'edit' => 'settings', 'login' => 'login', 'register' => 'register', 'logout' => 'logout', 'act' => 'act',
+    'admin' => 'admin', 'admin_user' => 'admin/user', 'admin_tickets' => 'admin/tickets', 'admin_settings' => 'admin/settings',
+];
+
+// ชื่อที่ห้ามใช้เป็นชื่อผู้ใช้ เพราะชนกับหน้าของระบบ
+const RESERVED_NAMES = [
+    'home', 'people', 'circles', 'notifications', 'messages', 'support', 'ticket', 'settings', 'edit', 'login', 'register',
+    'logout', 'act', 'admin', 'post', 'posts', 'profile', 'assets', 'uploads', 'demo', 'google', 'index', 'favicon',
+    'manifest', 'api', 'about', 'help', 'search', 'explore', 'root', 'system', 'circle', 'www',
+];
+
+function username_ok(string $u): bool
+{
+    return (bool)preg_match('/^[a-z0-9_]{3,30}$/', $u) && !in_array($u, RESERVED_NAMES, true);
+}
+
 function url(string $page, array $params = []): string
 {
-    return BASE . '?' . http_build_query(['p' => $page] + $params);
+    if (!pretty_urls()) {
+        return BASE . '?' . http_build_query(['p' => $page] + $params);
+    }
+    if ($page === 'profile') {
+        $path = rawurlencode((string)($params['u'] ?? ''));
+        unset($params['u']);
+    } elseif ($page === 'post') {
+        $path = 'post/' . (int)($params['id'] ?? 0);
+        unset($params['id']);
+    } else {
+        $path = ROUTE_PAGES[$page] ?? $page;
+    }
+    return BASE . $path . ($params ? '?' . http_build_query($params) : '');
+}
+
+function profile_url(string $username): string
+{
+    return url('profile', ['u' => $username]);
+}
+
+function post_url(int $id): string
+{
+    return url('post', ['id' => $id]);
+}
+
+// ที่อยู่ย้อนกลับหลังกดปุ่ม ต้องเป็นหน้าในระบบเท่านั้น
+function safe_back(string $back, string $fallback): string
+{
+    if ($back !== '' && str_starts_with($back, BASE) && !str_contains($back, '//') && !preg_match('/[\r\n\\\\]/', $back)) return $back;
+    return $fallback;
+}
+
+function not_found(string $msg = 'ไม่พบหน้านี้'): never
+{
+    http_response_code(404);
+    page_start($msg);
+    echo '<header class="head"><div><h1>' . e($msg) . '</h1></div></header><div class="card"><p class="muted">ลิงก์อาจผิด หรือเนื้อหาถูกลบไปแล้ว</p><a class="btn" href="' . e(url('home')) . '">กลับหน้าแรก</a></div>';
+    page_end();
+    exit;
 }
 
 function redirect(string $to): never
@@ -200,6 +265,7 @@ function badges(array $u): array
         'messages' => (int)q('SELECT COUNT(*) FROM messages WHERE recipient_id = ? AND read_at IS NULL', [$u['id']])->fetchColumn(),
         'support'  => (int)q('SELECT COUNT(*) FROM tickets WHERE user_id = ? AND user_unread = 1', [$u['id']])->fetchColumn(),
         'admin'    => 0,
+        'notifications' => (int)q('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL', [$u['id']])->fetchColumn(),
     ];
     if ($u['role'] === 'admin') {
         $b['admin'] = (int)q("SELECT COUNT(*) FROM tickets WHERE admin_unread = 1 AND status <> 'closed'")->fetchColumn();
@@ -306,6 +372,9 @@ function icon(string $name): string
         'shield'  => '<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/>',
         'logout'  => '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
         'circles' => '<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>',
+        'bell'    => '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>',
+        'search'  => '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+        'x'       => '<path d="M6 6l12 12M18 6 6 18"/>',
     ][$name] ?? '';
     return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' . $p . '</svg>';
 }
@@ -318,9 +387,12 @@ function page_start(string $title, string $active = '', bool $wide = false): voi
     $GLOBALS['__wide'] = $wide;
     $nav = [
         ['home', 'หน้าแรก', url('home'), 'home', 0],
+        ['people', 'ค้นหาคน', url('people'), 'search', 0],
+        ['notifications', 'แจ้งเตือน', url('notifications'), 'bell', $b['notifications'] ?? 0],
         ['messages', 'ข้อความ', url('messages'), 'chat', $b['messages'] ?? 0],
+        ['circles', 'วงของฉัน', url('circles'), 'circles', 0],
+        ['profile', 'โปรไฟล์', $u ? profile_url($u['username']) : '#', 'user', 0],
         ['support', 'แจ้งปัญหา', url('support'), 'help', $b['support'] ?? 0],
-        ['profile', 'โปรไฟล์', $u ? url('profile', ['u' => $u['username']]) : '#', 'user', 0],
     ];
     if ($u && $u['role'] === 'admin') $nav[] = ['admin', 'หลังบ้าน', url('admin'), 'shield', $b['admin'] ?? 0];
     ?><!DOCTYPE html>
@@ -336,9 +408,9 @@ function page_start(string $title, string $active = '', bool $wide = false): voi
 <meta name="theme-color" content="#F4F7F6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=4">
+<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=5">
 </head>
-<body class="<?= $u ? 'in' : 'out' ?>">
+<body class="<?= $u ? 'in' : 'out' ?> pg-<?= e($active !== '' ? $active : 'other') ?>">
 <div class="app<?= $wide ? ' wide' : '' ?>">
 <?php if ($u): ?>
 <header class="rail-wrap">
@@ -347,13 +419,17 @@ function page_start(string $title, string $active = '', bool $wide = false): voi
   <?php foreach ($nav as [$key, $label, $href, $ic, $count]): ?>
   <a class="nv<?= $active === $key ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $active === $key ? ' aria-current="page"' : '' ?>><span class="ic"><?= icon($ic) ?><?php if ($count): ?><b class="badge"><?= (int)$count > 99 ? '99+' : (int)$count ?></b><?php endif; ?></span><span class="lb"><?= e($label) ?></span></a>
   <?php endforeach; ?>
-  <a class="post-btn" href="<?= e(BASE) ?>demo/timeline.html" title="ระบบโพสต์จริงยังไม่เปิด ใช้ต้นแบบไปก่อน"><span class="lb">โพสต์</span><span class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></a>
+  <a class="post-btn" href="<?= e(url('home')) ?>#compose" data-open="#compose-dlg" aria-haspopup="dialog"><span class="lb">โพสต์</span><span class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></a>
   <div class="acct">
-    <a class="acct-who" href="<?= e(url('profile', ['u' => $u['username']])) ?>"><?= avatar($u, 40) ?><span class="lb"><b><?= e($u['display_name']) ?></b><small>@<?= e($u['username']) ?></small></span></a>
+    <a class="acct-who" href="<?= e(profile_url($u['username'])) ?>"><?= avatar($u, 40) ?><span class="lb"><b><?= e($u['display_name']) ?></b><small>@<?= e($u['username']) ?></small></span></a>
     <form method="post" action="<?= e(url('logout')) ?>" class="lb"><?= csrf_field() ?><button class="acct-out" type="submit" title="ออกจากระบบ" aria-label="ออกจากระบบ"><?= icon('logout') ?></button></form>
   </div>
 </nav>
 </header>
+<dialog id="compose-dlg" class="dlg" aria-labelledby="compose-dlg-t">
+  <div class="dlg-head"><h2 id="compose-dlg-t">สร้างโพสต์</h2><button class="icon-btn" type="button" data-close aria-label="ปิด" title="ปิด (Esc)"><?= icon('x') ?></button></div>
+  <?= compose_form($u, 'dlg') ?>
+</dialog>
 <?php endif; ?>
 <main class="main">
 <?php if ($f): ?><div class="flash <?= e($f[0]) ?>" role="status"><?= nl2br(e($f[1])) ?></div><?php endif;
@@ -368,8 +444,8 @@ function page_end(): void
         $openT = $u['role'] === 'admin' ? q("SELECT COUNT(*) FROM tickets WHERE status = 'open'")->fetchColumn() : 0;
         ?>
 <aside class="side" aria-label="แถบข้าง">
-  <form method="get" action="<?= e(BASE) ?>" class="side-search" role="search">
-    <input type="hidden" name="p" value="home">
+  <form method="get" action="<?= e(url('people')) ?>" class="side-search" role="search">
+    <?php if (!pretty_urls()): ?><input type="hidden" name="p" value="people"><?php endif; ?>
     <label for="side-q" class="sr">ค้นหาคน</label>
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
     <input id="side-q" name="q" placeholder="ค้นหาคน">
@@ -386,11 +462,11 @@ function page_end(): void
     <?php if (!$sugg): ?><p class="muted w-pad">ยังไม่มีผู้ใช้คนอื่น</p><?php endif; ?>
     <?php foreach ($sugg as $s): ?>
     <div class="w-row">
-      <a class="who" href="<?= e(url('profile', ['u' => $s['username']])) ?>"><?= avatar($s, 40) ?><span><b><?= e($s['display_name']) ?></b><small>@<?= e($s['username']) ?></small></span></a>
+      <a class="who" href="<?= e(profile_url($s['username'])) ?>"><?= avatar($s, 40) ?><span><b><?= e($s['display_name']) ?></b><small>@<?= e($s['username']) ?></small></span></a>
       <a class="btn small dark" href="<?= e(url('messages', ['with' => $s['username']])) ?>">ทักทาย</a>
     </div>
     <?php endforeach; ?>
-    <a class="w-more" href="<?= e(url('home')) ?>">ดูทั้งหมด</a>
+    <a class="w-more" href="<?= e(url('people')) ?>">ดูทั้งหมด</a>
   </section>
   <p class="side-foot">CircleS · ต้นแบบ · <a href="<?= e(url('support')) ?>">แจ้งปัญหา</a></p>
 </aside>
@@ -398,7 +474,7 @@ function page_end(): void
     }
     ?>
 </div>
-<script src="<?= e(BASE) ?>assets/app.js?v=3" defer></script>
+<script src="<?= e(BASE) ?>assets/app.js?v=5" defer></script>
 </body>
 </html><?php
 }
@@ -413,3 +489,5 @@ function status_tag(string $status): string
     [$label, $cls] = TICKET_STATUS[$status] ?? [$status, ''];
     return '<span class="tag ' . $cls . '">' . e($label) . '</span>';
 }
+
+require __DIR__ . '/lib_posts.php';

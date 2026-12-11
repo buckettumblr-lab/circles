@@ -26,7 +26,7 @@ jobs:
           # config.php and uploads/ live only on the server and are never touched
           rsync -rlt --delete --exclude='config.php' --exclude='uploads/' app/ "$DEST/"
           chmod 755 "$DEST"
-          mkdir -p "$DEST/uploads/avatars"
+          mkdir -p "$DEST/uploads/avatars" "$DEST/uploads/posts"
           # create config.php once, from the MySQL client file of user tor
           if [ ! -f "$DEST/config.php" ]; then
             PASS=$(sed -n 's/^password=//p' /home/tor/.my.cnf | head -n1)
@@ -38,13 +38,13 @@ jobs:
           if command -v setfacl >/dev/null; then
             chmod 600 "$DEST/config.php"
             setfacl -m u:www-data:r "$DEST/config.php"
-            chmod 755 "$DEST/uploads" "$DEST/uploads/avatars"
+            chmod 755 "$DEST/uploads" "$DEST/uploads/avatars" "$DEST/uploads/posts"
             setfacl -R -m u:www-data:rwx "$DEST/uploads"
             setfacl -R -d -m u:www-data:rwx "$DEST/uploads"
           else
             echo "::warning::setfacl not found (sudo apt install acl); using open permissions"
             chmod 644 "$DEST/config.php"
-            chmod 777 "$DEST/uploads" "$DEST/uploads/avatars"
+            chmod 777 "$DEST/uploads" "$DEST/uploads/avatars" "$DEST/uploads/posts"
           fi
           php -l "$DEST/index.php" >/dev/null
           echo "deployed $(git rev-parse --short HEAD) to $DEST"
@@ -66,3 +66,13 @@ jobs:
               echo "skip $name (already applied)"
             fi
           done
+
+      - name: Check short URLs (/circles/username)
+        run: |
+          code=$(curl -s -o /tmp/circles_ping -w '%{http_code}' http://127.0.0.1/circles/__ping || true)
+          server=$(curl -sI http://127.0.0.1/circles/ | sed -n 's/^[Ss]erver: //p' | tr -d '\r' || true)
+          if [ "$code" = "200" ] && grep -qx ok /tmp/circles_ping; then
+            echo "short URLs on (server: $server)"
+          else
+            echo "::warning::short URLs off (HTTP $code, server: $server) - site still works with ?p= links"
+          fi

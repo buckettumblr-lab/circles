@@ -90,3 +90,81 @@
     const t = b.textContent; b.textContent = 'คัดลอกแล้ว'; setTimeout(() => { b.textContent = t; }, 1500);
   });
 }
+
+{
+  // กล่องสร้างโพสต์ (dialog): เปิดจากปุ่มโพสต์ ปิดได้ด้วยปุ่ม ×, Esc หรือคลิกนอกกล่อง
+  document.addEventListener('click', (e) => {
+    const o = e.target.closest('[data-open]');
+    if (o) {
+      const d = document.querySelector(o.dataset.open);
+      if (d && typeof d.showModal === 'function') {
+        e.preventDefault();
+        d.showModal();
+        const t = d.querySelector('textarea');
+        if (t) t.focus();
+      }
+      return;
+    }
+    const c = e.target.closest('[data-close]');
+    if (c) { const d = c.closest('dialog'); if (d) d.close(); return; }
+    if (e.target.tagName === 'DIALOG') {
+      const r = e.target.getBoundingClientRect();
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (!inside) e.target.close();
+    }
+  });
+
+  // ถามก่อนลบ
+  document.addEventListener('submit', (e) => {
+    const f = e.target.closest('form[data-confirm]');
+    if (f && !confirm(f.dataset.confirm)) e.preventDefault();
+  }, true);
+
+  // เลือกคนเห็นโพสต์: สาธารณะ กับ วง เลือกได้อย่างใดอย่างหนึ่ง
+  document.querySelectorAll('form.compose').forEach((f) => {
+    const pub = f.querySelector('[data-aud=public]');
+    const circ = f.querySelector('[data-aud=circles]');
+    const boxes = [...f.querySelectorAll('[data-aud=circle]')];
+    const hint = f.querySelector('[data-aud-hint]');
+    const sync = () => {
+      const n = boxes.filter((b) => b.checked).length;
+      if (hint) hint.textContent = pub && pub.checked ? 'ทุกคนเห็น' : (n ? 'เห็นเฉพาะ ' + n + ' วงที่เลือก' : 'เห็นเฉพาะคุณ (และคนที่แท็ก)');
+    };
+    if (pub) pub.addEventListener('change', () => { if (pub.checked) boxes.forEach((b) => { b.checked = false; }); sync(); });
+    boxes.forEach((b) => b.addEventListener('change', () => { if (pub) pub.checked = false; if (circ) circ.checked = true; sync(); }));
+    sync();
+
+    // ตัวอย่างรูปก่อนโพสต์
+    const inp = f.querySelector('[data-thumbs-for]');
+    const box = f.querySelector('[data-thumbs]');
+    if (inp && box) {
+      inp.addEventListener('change', () => {
+        const files = [...inp.files].slice(0, 4);
+        box.replaceChildren(...files.map((file) => { const i = document.createElement('img'); i.alt = ''; i.src = URL.createObjectURL(file); return i; }));
+        if (inp.files.length > 4) { const s = document.createElement('span'); s.className = 'muted small'; s.textContent = 'ใส่ได้ 4 รูป'; box.append(s); }
+      });
+    }
+
+    // ช่องพิมพ์ขยายตามข้อความ
+    const ta = f.querySelector('textarea');
+    if (ta) ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 360) + 'px'; });
+  });
+
+  // ถูกใจโดยไม่โหลดหน้าใหม่
+  document.addEventListener('submit', async (e) => {
+    const f = e.target.closest('form[data-like]');
+    if (!f || e.defaultPrevented) return;
+    e.preventDefault();
+    const btn = f.querySelector('button');
+    btn.disabled = true;
+    try {
+      const r = await fetch(f.action, { method: 'POST', body: new FormData(f), credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } });
+      if (!r.ok) throw new Error('like');
+      const j = await r.json();
+      btn.classList.toggle('on', j.liked);
+      btn.setAttribute('aria-pressed', j.liked ? 'true' : 'false');
+      btn.querySelector('span').textContent = j.count || '';
+    } catch (err) { f.submit(); }
+    btn.disabled = false;
+  });
+}

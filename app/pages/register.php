@@ -19,6 +19,7 @@ if (is_post()) {
     $pw2 = (string)($_POST['password2'] ?? '');
 
     if (!preg_match('/^[a-z0-9_]{3,30}$/', $v['username'])) $err[] = 'ชื่อผู้ใช้ใช้ได้เฉพาะ a-z, 0-9 และ _ ยาว 3–30 ตัว';
+    elseif (!username_ok($v['username'])) $err[] = 'ชื่อผู้ใช้นี้ตรงกับชื่อหน้าของระบบ ลองชื่ออื่น';
     if (mb_strlen($v['display_name']) < 1 || mb_strlen($v['display_name']) > 60) $err[] = 'ใส่ชื่อที่แสดง ไม่เกิน 60 ตัวอักษร';
     if (strlen($pw) < 8) $err[] = 'รหัสผ่านต้องยาวอย่างน้อย 8 ตัว';
     if ($pw !== $pw2) $err[] = 'รหัสผ่านสองช่องไม่ตรงกัน';
