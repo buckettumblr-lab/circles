@@ -22,7 +22,7 @@ page_start($u['display_name'], $self ? 'profile' : '');
 ?>
 <header class="head"><div><h1><?= e($u['display_name']) ?></h1><small><?= $posts ?> โพสต์</small></div></header>
 <section class="profile">
-  <div class="cover" style="--c:<?= e(['#7A4E2D', '#1E9E80', '#C99300', '#E2684A', '#2B6FD6', '#8A5FBF', '#B5533C', '#1F8A8A'][(int)$u['id'] % 8]) ?>"></div>
+  <div class="cover" style="--c:<?= e(['#157F66', '#1E9E80', '#2FB394', '#178A85', '#3A9E8C', '#0F6E5A', '#26A69A', '#1F8A8A'][(int)$u['id'] % 8]) ?>"></div>
   <div class="pbody">
     <div class="pav"><?= avatar($u, 112) ?></div>
     <div class="pmain">
