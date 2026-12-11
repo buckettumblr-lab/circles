@@ -126,7 +126,7 @@ function avatar(array $u, int $size = 40): string
     if (!empty($u['avatar_path'])) {
         return '<img class="av" src="' . e(BASE . $u['avatar_path']) . '" width="' . $s . '" height="' . $s . '" alt="">';
     }
-    $colors = ['#7A4E2D', '#1E9E80', '#C99300', '#E2684A', '#2B6FD6', '#8A5FBF', '#B5533C', '#1F8A8A'];
+    $colors = ['#157F66', '#1E9E80', '#2FB394', '#178A85', '#3A9E8C', '#0F6E5A', '#26A69A', '#1F8A8A'];
     $c = $colors[((int)($u['id'] ?? 0)) % count($colors)];
     return '<span class="av" style="width:' . $s . 'px;height:' . $s . 'px;background:' . $c . ';font-size:' . round($s * 0.42) . 'px" aria-hidden="true">'
         . e(initial((string)($u['display_name'] ?? '?'))) . '</span>';
@@ -333,10 +333,10 @@ function page_start(string $title, string $active = '', bool $wide = false): voi
 <link rel="icon" href="<?= e(BASE) ?>assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="<?= e(BASE) ?>assets/apple-touch-icon.png">
 <link rel="manifest" href="<?= e(BASE) ?>manifest.webmanifest">
-<meta name="theme-color" content="#FFFFFF">
+<meta name="theme-color" content="#F4F7F6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=3">
+<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=4">
 </head>
 <body class="<?= $u ? 'in' : 'out' ?>">
 <div class="app<?= $wide ? ' wide' : '' ?>">
@@ -405,7 +405,7 @@ function page_end(): void
 
 function logo(int $w = 40): string
 {
-    return '<svg width="' . $w . '" height="' . round($w * 36 / 44) . '" viewBox="0 0 44 36" aria-hidden="true"><circle cx="15" cy="19" r="12" fill="none" stroke="#7A4E2D" stroke-width="3.2"/><circle cx="27" cy="15" r="9" fill="none" stroke="#F2B705" stroke-width="3.2"/><circle cx="35" cy="23" r="6" fill="none" stroke="#3CCFAE" stroke-width="3.2"/></svg>';
+    return '<svg width="' . $w . '" height="' . $w . '" viewBox="0 0 120 120" aria-hidden="true"><path d="M97.42 53.4A38 38 0 1 1 73.0 24.29" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round"/><circle cx="89.11" cy="35.57" r="7.5" fill="currentColor"/></svg>';
 }
 
 function status_tag(string $status): string
