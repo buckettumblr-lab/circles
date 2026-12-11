@@ -35,7 +35,8 @@ $tabs = ['all' => 'ทั้งหมด', 'new' => 'สมัครใน 7 ว
 page_start('หลังบ้าน', 'admin', true);
 ?>
 <header class="head"><div><small>หลังบ้าน</small><h1>จัดการผู้ใช้</h1></div>
-  <a class="btn primary" href="<?= e(url('admin_tickets')) ?>">เรื่องที่แจ้ง<?php if ($stats['unread_t']): ?> <b class="badge"><?= (int)$stats['unread_t'] ?></b><?php endif; ?></a>
+  <span class="row-gap" style="margin:0"><a class="btn" href="<?= e(url('admin_settings')) ?>">ตั้งค่าระบบ</a>
+  <a class="btn primary" href="<?= e(url('admin_tickets')) ?>">เรื่องที่แจ้ง<?php if ($stats['unread_t']): ?> <b class="badge"><?= (int)$stats['unread_t'] ?></b><?php endif; ?></a></span>
 </header>
 
 <div class="kpis">

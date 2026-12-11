@@ -293,4 +293,17 @@ a.kpi:hover{background:var(--hover)}
   .pav .av{width:84px!important;height:84px!important;font-size:34px!important}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* google sign-in, settings */
+.gbtn{background:var(--bg);color:var(--ink);border:1px solid var(--line);gap:10px}
+.gbtn:hover{background:var(--hover)}
+.auth-card .gbtn{margin:0 0 4px}
+.or{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:14px;margin:14px 0 4px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.copyrow{display:flex;gap:8px}
+.copyrow input{font-family:ui-monospace,monospace;font-size:14px!important}
+.form .check,.check{display:flex;align-items:center;gap:10px;font-weight:500;margin:4px 0}
+.check input{width:20px;height:20px;accent-color:var(--mint-d)}
+.steps{margin:0;padding-left:22px;display:grid;gap:8px}
+.steps a{color:var(--mint-d)}
 .auth-brand svg{color:var(--mint)}

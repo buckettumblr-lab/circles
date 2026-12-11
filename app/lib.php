@@ -207,6 +207,80 @@ function badges(array $u): array
     return $b;
 }
 
+// ---------- ค่าตั้งระบบ (ตาราง settings) ----------
+function setting(string $key, ?string $default = null): ?string
+{
+    static $cache = null;
+    if ($cache === null) {
+        $cache = [];
+        try {
+            foreach (q('SELECT k, v FROM settings')->fetchAll() as $r) $cache[$r['k']] = $r['v'];
+        } catch (PDOException $e) {
+            // ตาราง settings ยังไม่ถูกสร้าง
+        }
+    }
+    return array_key_exists($key, $cache) && $cache[$key] !== '' ? $cache[$key] : $default;
+}
+
+function set_setting(string $key, ?string $value): void
+{
+    q('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', [$key, $value]);
+}
+
+function allow_register(): bool
+{
+    global $CFG;
+    $v = setting('allow_register');
+    return $v === null ? (bool)($CFG['allow_register'] ?? true) : $v === '1';
+}
+
+// URL สาธารณะของระบบ (ใช้เป็น redirect URI ของ Google) เช่น https://circles.example.com/
+function public_base(): string
+{
+    $u = setting('public_url');
+    if ($u) return rtrim($u, '/') . '/';
+    $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . BASE;
+}
+
+function google_enabled(): bool
+{
+    return (bool)(setting('google_client_id') && setting('google_client_secret'));
+}
+
+function google_redirect_uri(): string
+{
+    return public_base() . 'google.php';
+}
+
+function http_json(string $url, ?array $post = null): ?array
+{
+    $headers = "Accept: application/json\r\n";
+    $opts = ['http' => ['method' => $post ? 'POST' : 'GET', 'timeout' => 10, 'ignore_errors' => true]];
+    if ($post !== null) {
+        $headers .= "Content-Type: application/x-www-form-urlencoded\r\n";
+        $opts['http']['content'] = http_build_query($post);
+    }
+    $opts['http']['header'] = $headers;
+    $raw = @file_get_contents($url, false, stream_context_create($opts));
+    if ($raw === false) return null;
+    $j = json_decode($raw, true);
+    return is_array($j) ? $j : null;
+}
+
+function login_as(array $u): void
+{
+    session_regenerate_id(true);
+    $_SESSION['uid'] = (int)$u['id'];
+    q('UPDATE users SET last_login_at = NOW() WHERE id = ?', [$u['id']]);
+}
+
+function google_button(string $label = 'เข้าสู่ระบบด้วย Google'): string
+{
+    if (!google_enabled()) return '';
+    return '<a class="btn gbtn wide" href="' . e(BASE . 'google.php') . '"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>' . e($label) . '</a>';
+}
+
 const TICKET_CATS = [
     'bug'     => 'ใช้งานไม่ได้ หรือมีข้อผิดพลาด',
     'account' => 'บัญชีและการเข้าสู่ระบบ',

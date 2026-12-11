@@ -27,13 +27,23 @@ if (is_post()) {
         $cur = (string)($_POST['current'] ?? '');
         $new = (string)($_POST['new'] ?? '');
         $new2 = (string)($_POST['new2'] ?? '');
-        if (!$me['password_hash'] || !password_verify($cur, $me['password_hash'])) $err[] = 'รหัสผ่านปัจจุบันไม่ถูกต้อง';
+        if ($me['password_hash'] && !password_verify($cur, $me['password_hash'])) $err[] = 'รหัสผ่านปัจจุบันไม่ถูกต้อง';
         if (strlen($new) < 8) $err[] = 'รหัสผ่านใหม่ต้องยาวอย่างน้อย 8 ตัว';
         if ($new !== $new2) $err[] = 'รหัสผ่านใหม่สองช่องไม่ตรงกัน';
         if (!$err) {
             q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $me['id']]);
             session_regenerate_id(true);
-            flash('เปลี่ยนรหัสผ่านแล้ว');
+            flash($me['password_hash'] ? 'เปลี่ยนรหัสผ่านแล้ว' : 'ตั้งรหัสผ่านแล้ว ต่อไปเข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่านได้ด้วย');
+            redirect(url('edit'));
+        }
+    }
+
+    if ($action === 'google_unlink') {
+        if (!$me['password_hash']) {
+            $err[] = 'ตั้งรหัสผ่านก่อน จึงจะยกเลิกการเชื่อม Google ได้ ไม่อย่างนั้นจะเข้าสู่ระบบไม่ได้';
+        } else {
+            q('UPDATE users SET google_sub = NULL WHERE id = ?', [$me['id']]);
+            flash('ยกเลิกการเชื่อมบัญชี Google แล้ว');
             redirect(url('edit'));
         }
     }
@@ -129,16 +139,33 @@ page_start('แก้ไขโปรไฟล์', 'profile');
 </section>
 
 <section class="card">
-  <h2>เปลี่ยนรหัสผ่าน</h2>
+  <h2>บัญชี Google</h2>
+  <?php if ($me['google_sub']): ?>
+    <p><span class="tag st-ok">เชื่อมแล้ว</span> เข้าสู่ระบบด้วยปุ่ม Google ได้</p>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="google_unlink"><button class="btn" type="submit">ยกเลิกการเชื่อม</button></form>
+  <?php elseif (google_enabled()): ?>
+    <p class="muted">เชื่อมไว้แล้วกดปุ่ม Google เข้าสู่ระบบได้ ไม่ต้องจำรหัสผ่าน</p>
+    <a class="btn gbtn" href="<?= e(BASE . 'google.php?link=1') ?>">เชื่อมบัญชี Google</a>
+  <?php else: ?>
+    <p class="muted">ผู้ดูแลระบบยังไม่ได้เปิดการเข้าสู่ระบบด้วย Google</p>
+  <?php endif; ?>
+</section>
+
+<section class="card">
+  <h2><?= $me['password_hash'] ? 'เปลี่ยนรหัสผ่าน' : 'ตั้งรหัสผ่าน' ?></h2>
   <form method="post" class="form">
     <?= csrf_field() ?><input type="hidden" name="action" value="password">
+    <?php if ($me['password_hash']): ?>
     <label for="current">รหัสผ่านปัจจุบัน</label>
     <input id="current" name="current" type="password" autocomplete="current-password" required>
+    <?php else: ?>
+    <p class="muted">บัญชีนี้สมัครด้วย Google ตั้งรหัสผ่านไว้เพื่อเข้าสู่ระบบด้วยชื่อผู้ใช้ @<?= e($me['username']) ?> ได้ด้วย</p>
+    <?php endif; ?>
     <label for="new">รหัสผ่านใหม่ <small>อย่างน้อย 8 ตัว</small></label>
     <input id="new" name="new" type="password" minlength="8" autocomplete="new-password" required>
     <label for="new2">ยืนยันรหัสผ่านใหม่</label>
     <input id="new2" name="new2" type="password" minlength="8" autocomplete="new-password" required>
-    <button class="btn primary" type="submit">เปลี่ยนรหัสผ่าน</button>
+    <button class="btn primary" type="submit"><?= $me['password_hash'] ? 'เปลี่ยนรหัสผ่าน' : 'ตั้งรหัสผ่าน' ?></button>
   </form>
 </section>
 
