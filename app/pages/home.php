@@ -1,7 +1,7 @@
 <?php
 defined('BASE') || exit;
 
-// หน้าแรก: ฟีดโพสต์
+// หน้าแรกแบบเบนโต: แถบเมนูลอยด้านบน + ช่องการ์ดหลายขนาด
 //   ค่าเริ่มต้น = โพสต์ของฉัน + คนในวงของฉัน + โพสต์ที่ส่งถึงฉันโดยตรง
 //   ?c=วง    = เฉพาะคนในวงนั้น
 //   ?f=public = โพสต์สาธารณะทั้งระบบ
@@ -31,47 +31,99 @@ $limit = 20;
 $posts = load_posts($uid, $where, $params, $limit + 1, $before);
 $more = count($posts) > $limit;
 $posts = array_slice($posts, 0, $limit);
-
+$oldest = $posts ? (int)end($posts)['id'] : 0;
 $qs = $cid ? ['c' => $cid] : ($f === 'public' ? ['f' => 'public'] : []);
 
-page_start('หน้าแรก', 'home');
+// การ์ดเด่น: โพสต์ล่าสุดที่มีรูป (ถ้าไม่มี ใช้โพสต์ล่าสุด) เฉพาะหน้าแรกของฟีด
+$featured = null;
+if (!$before && $posts) {
+    $fi = 0;
+    foreach ($posts as $i => $p) if ($p['media']) { $fi = $i; break; }
+    $featured = $posts[$fi];
+    array_splice($posts, $fi, 1);
+}
+
+// แจ้งเตือนล่าสุด
+$unread = (int)q('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL', [$uid])->fetchColumn();
+$notes = q('SELECT n.type, n.created_at, u.display_name FROM notifications n JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? ORDER BY n.id DESC LIMIT 2', [$uid])->fetchAll();
+$noteText = ['like' => 'ถูกใจโพสต์', 'comment' => 'แสดงความเห็น', 'tag' => 'แท็กคุณ', 'event' => 'ชวนไปนัด'];
+
+// ขนาดการ์ด: แถวละ 12 ช่อง สลับ 7+5 กับ 5+7
+function tile_span(int $i): int
+{
+    return in_array($i % 4, [0, 3], true) ? 7 : 5;
+}
+
+function tile(array $p, array $me, int $span, string $extra = ''): string
+{
+    $quote = !$p['media'] && mb_strlen((string)$p['body']) <= 160;
+    return '<div class="tile s' . $span . ($quote ? ' quote' : '') . ($extra ? ' ' . $extra : '') . '">' . render_post($p, $me) . '</div>';
+}
+
+page_start('หน้าแรก', 'home', 'bento');
 ?>
-<header class="head">
-  <div><h1>หน้าแรก</h1><small><?= $cur ? 'เฉพาะวง ' . e($cur['name']) : ($f === 'public' ? 'โพสต์สาธารณะทั้งหมด' : 'โพสต์จากวงของคุณ') ?></small></div>
-</header>
+<h1 class="sr">หน้าแรก</h1>
+<div class="bento">
 
-<nav class="chips feed-tabs" aria-label="เลือกฟีด">
-  <a class="chip<?= !$cid && $f !== 'public' ? ' on' : '' ?>" href="<?= e(url('home')) ?>">วงของฉัน</a>
-  <?php foreach ($circles as $c): ?>
-  <a class="chip<?= $cid === (int)$c['id'] ? ' on' : '' ?>" href="<?= e(url('home', ['c' => $c['id']])) ?>"><i class="cdot" style="background:<?= e($c['color']) ?>"></i><?= e($c['name']) ?></a>
-  <?php endforeach; ?>
-  <a class="chip<?= $f === 'public' ? ' on' : '' ?>" href="<?= e(url('home', ['f' => 'public'])) ?>">สาธารณะ</a>
-  <a class="chip add" href="<?= e(url('circles')) ?>">+ จัดการวง</a>
-</nav>
+<?php if (!$before): ?>
+  <?php if ($featured): ?>
+    <?= tile($featured, $me, 7, 'featured') ?>
+  <?php else: ?>
+  <section class="tile s7 hero-empty">
+    <?= logo(64) ?>
+    <h2><?= $cur ? 'ยังไม่มีโพสต์จากคนในวง ' . e($cur['name']) : ($f === 'public' ? 'ยังไม่มีโพสต์สาธารณะ' : 'ฟีดยังว่าง') ?></h2>
+    <p class="muted"><?= $cur ? ((int)$cur['n'] ? 'รอเพื่อนในวงโพสต์ หรือเริ่มโพสต์เองก่อนเลย' : 'วงนี้ยังไม่มีใคร เพิ่มคนเข้าวงก่อน') : 'สร้างวงแล้วใส่เพื่อนเข้าวง โพสต์ของพวกเขาจะขึ้นที่นี่' ?></p>
+    <div class="row-gap center-row"><a class="btn primary" href="<?= e(url('circles')) ?>">จัดการวง</a><?php if ($f !== 'public'): ?><a class="btn" href="<?= e(url('home', ['f' => 'public'])) ?>">ดูโพสต์สาธารณะ</a><?php endif; ?></div>
+  </section>
+  <?php endif; ?>
 
-<?php if (!$before): ?><section class="card compose-card" id="compose"><?= compose_form($me, 'home') ?></section><?php endif; ?>
-
-<section class="feed" aria-label="โพสต์">
-<?php if (!$posts): ?>
-  <div class="empty">
-    <?= logo(56) ?>
-    <?php if ($cur): ?>
-      <p><b>ยังไม่มีโพสต์จากคนในวง <?= e($cur['name']) ?></b></p>
-      <p class="muted"><?= (int)$cur['n'] ? 'รอเพื่อนในวงโพสต์ หรือเริ่มโพสต์เองก่อนเลย' : 'วงนี้ยังไม่มีใคร เพิ่มคนเข้าวงก่อน' ?></p>
-      <a class="btn" href="<?= e(url('circles')) ?>">จัดการวง</a>
-    <?php elseif ($f === 'public'): ?>
-      <p><b>ยังไม่มีโพสต์สาธารณะ</b></p><p class="muted">โพสต์แรกของระบบเป็นของคุณได้เลย</p>
-    <?php else: ?>
-      <p><b>ฟีดยังว่าง</b></p>
-      <p class="muted">สร้างวงแล้วใส่เพื่อนเข้าวง โพสต์ของพวกเขาจะขึ้นที่นี่</p>
-      <div class="row-gap center-row"><a class="btn primary" href="<?= e(url('circles')) ?>">สร้างวง</a><a class="btn" href="<?= e(url('home', ['f' => 'public'])) ?>">ดูโพสต์สาธารณะ</a></div>
-    <?php endif; ?>
+  <div class="stack s5">
+    <section class="tile compose-tile" id="compose">
+      <div class="tile-head"><h2>โพสต์ถึงวง</h2><span class="tile-tag"><?= $cur ? e($cur['name']) : 'เลือกคนเห็นได้' ?></span></div>
+      <?= compose_form($me, 'home') ?>
+    </section>
+    <div class="mini-row">
+      <a class="tile mini" href="<?= e(url('notifications')) ?>">
+        <span class="mini-top"><span class="live<?= $unread ? ' on' : '' ?>" aria-hidden="true"></span><span class="num"><?= $unread ?> ใหม่</span></span>
+        <b>แจ้งเตือน</b>
+        <?php if ($notes): foreach ($notes as $n): ?>
+          <small><?= e($n['display_name']) ?> <?= e($noteText[$n['type']] ?? '') ?></small>
+        <?php endforeach; else: ?><small class="muted">ยังไม่มีแจ้งเตือน</small><?php endif; ?>
+        <span class="mini-go">เปิดดู →</span>
+      </a>
+      <section class="tile mini">
+        <span class="mini-top"><b>วงของฉัน</b><span class="num"><?= count($circles) ?></span></span>
+        <div class="mini-chips">
+          <?php foreach (array_slice($circles, 0, 4) as $c): ?>
+            <a class="mchip<?= $cid === (int)$c['id'] ? ' on' : '' ?>" href="<?= e(url('home', ['c' => $c['id']])) ?>"><i class="cdot" style="background:<?= e($c['color']) ?>"></i><?= e($c['name']) ?></a>
+          <?php endforeach; ?>
+          <?php if (!$circles): ?><span class="muted small">ยังไม่มีวง</span><?php endif; ?>
+        </div>
+        <a class="mini-go" href="<?= e(url('circles')) ?>"><?= $circles ? 'จัดการวง →' : 'สร้างวงแรก →' ?></a>
+      </section>
+    </div>
   </div>
 <?php endif; ?>
-<?php foreach ($posts as $p) echo render_post($p, $me); ?>
-</section>
+
+  <nav class="tile s12 feed-bar" aria-label="เลือกฟีด">
+    <span class="fb-title"><?= $cur ? 'วง ' . e($cur['name']) : ($f === 'public' ? 'สาธารณะทั้งหมด' : 'จากวงของคุณ') ?></span>
+    <div class="chips">
+      <a class="chip<?= !$cid && $f !== 'public' ? ' on' : '' ?>" href="<?= e(url('home')) ?>">วงของฉัน</a>
+      <?php foreach ($circles as $c): ?>
+      <a class="chip<?= $cid === (int)$c['id'] ? ' on' : '' ?>" href="<?= e(url('home', ['c' => $c['id']])) ?>"><i class="cdot" style="background:<?= e($c['color']) ?>"></i><?= e($c['name']) ?></a>
+      <?php endforeach; ?>
+      <a class="chip<?= $f === 'public' ? ' on' : '' ?>" href="<?= e(url('home', ['f' => 'public'])) ?>">สาธารณะ</a>
+    </div>
+  </nav>
+
+  <?php foreach (array_values($posts) as $i => $p) echo tile($p, $me, tile_span($i)); ?>
+  <?php if (count($posts) % 2 === 1): ?><div class="tile s<?= tile_span(count($posts)) ?> filler" aria-hidden="true"><?= logo(40) ?></div><?php endif; ?>
+
+  <?php if (!$posts && $featured): ?><p class="s12 muted center-text">มีแค่โพสต์นี้ในฟีดตอนนี้</p><?php endif; ?>
+</div>
+
 <?php if ($more): ?>
-<div class="more"><a class="btn" href="<?= e(url('home', $qs + ['before' => end($posts)['id']])) ?>">โพสต์ก่อนหน้า</a></div>
+<div class="more"><a class="btn" href="<?= e(url('home', $qs + ['before' => $oldest])) ?>">โพสต์ก่อนหน้า</a></div>
 <?php elseif ($before): ?>
 <div class="more"><a class="btn" href="<?= e(url('home', $qs)) ?>">กลับไปโพสต์ล่าสุด</a></div>
 <?php endif; ?>
