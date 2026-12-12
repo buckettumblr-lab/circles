@@ -24,8 +24,26 @@
 `app/index.php` เป็นตัวเลือกหน้า: `/circles/` ฟีด, `/circles/ชื่อผู้ใช้` โปรไฟล์และโพสต์, `/circles/post/12` โพสต์เดียว,
 `/circles/messages`, `/circles/circles`, `/circles/notifications`, `/circles/people`, `/circles/settings`, `/circles/admin` ฯลฯ
 
-ที่อยู่แบบนี้ต้องให้ Apache อ่าน `app/.htaccess` ได้ (เปิด `mod_rewrite` และ `AllowOverride All` ของ `/var/www/html/circles`)
-ระบบตรวจเองอัตโนมัติ ถ้ายังไม่เปิดจะใช้ลิงก์แบบ `/circles/?p=profile&u=ชื่อผู้ใช้` แทน และใช้งานได้ปกติ
+ที่อยู่แบบนี้ตั้งในการตั้งค่า Apache ของเครื่อง (ไม่ใช้ `.htaccess`) ไฟล์ `/etc/apache2/conf-available/circles.conf`:
+
+```apache
+<Directory /var/www/html/circles>
+    FallbackResource /circles/index.php
+    <FilesMatch "^(config|config\.sample|lib|lib_posts)\.php$">
+        Require all denied
+    </FilesMatch>
+</Directory>
+<Directory /var/www/html/circles/pages>
+    Require all denied
+</Directory>
+<Directory /var/www/html/circles/uploads>
+    <FilesMatch "\.(php[0-9]?|phtml|phar)$">
+        Require all denied
+    </FilesMatch>
+</Directory>
+```
+
+ระบบตรวจเองอัตโนมัติ ถ้ายังไม่ได้ตั้งจะใช้ลิงก์แบบ `/circles/?p=profile&u=ชื่อผู้ใช้` แทน และใช้งานได้ปกติ
 
 PHP 8.1+ (pdo_mysql, gd ถ้ามีจะย่อรูปโปรไฟล์และรูปในโพสต์ให้) และ MySQL 8
 

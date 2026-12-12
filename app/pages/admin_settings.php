@@ -86,7 +86,7 @@ page_start('ตั้งค่าระบบ', 'admin');
     <p>โปรไฟล์ใช้ที่อยู่ <code><?= e(public_base() . $me['username']) ?></code></p>
     <form method="post" action="<?= e(url('admin_settings')) ?>"><?= csrf_field() ?><button class="btn small" name="pretty_off" value="1" type="submit">กลับไปใช้ลิงก์แบบ ?p=</button></form>
   <?php else: ?>
-    <p class="muted">ตอนนี้ใช้ลิงก์แบบ <code>?p=profile&amp;u=ชื่อผู้ใช้</code> ต้องเปิด mod_rewrite และ AllowOverride All ของ /var/www/html/circles ใน Apache ก่อน ระบบจะเปลี่ยนเป็นแบบสั้นเองอัตโนมัติ</p>
+    <p class="muted">ตอนนี้ใช้ลิงก์แบบ <code>?p=profile&amp;u=ชื่อผู้ใช้</code> ต้องเพิ่มค่า FallbackResource ของโฟลเดอร์ /var/www/html/circles ในการตั้งค่า Apache ก่อน (ไม่ใช้ .htaccess) ระบบจะเปลี่ยนเป็นแบบสั้นเองอัตโนมัติ</p>
   <?php endif; ?>
 </section>
 <?php page_end();
