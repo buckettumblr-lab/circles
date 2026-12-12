@@ -15,6 +15,8 @@ if (!$u || ($u['status'] !== 'active' && !$isAdmin)) {
 }
 
 $self = (int)$u['id'] === (int)$me['id'];
+$canView = can_view_profile($u, $me);
+$rel = relation((int)$me['id'], (int)$u['id']);
 $before = (int)($_GET['before'] ?? 0);
 $limit = 20;
 $list = load_posts((int)$me['id'], 'p.author_id = ?', [$u['id']], $limit + 1, $before);
@@ -28,7 +30,7 @@ $circles = (int)q('SELECT COUNT(*) FROM circles WHERE owner_id = ?', [$u['id']])
 
 page_start($u['display_name'] . ' (@' . $u['username'] . ')', $self ? 'profile' : '');
 ?>
-<header class="head"><div><h1><?= e($u['display_name']) ?></h1><small><?= $posts ?> โพสต์</small></div></header>
+<header class="head"><div><h1><?= e($u['display_name']) ?><?= $u['is_private'] ? ' ' . lock_icon() : '' ?></h1><small><?= $canView ? $posts . ' โพสต์' : 'บัญชีส่วนตัว' ?></small></div></header>
 <section class="profile">
   <div class="cover"></div>
   <div class="pbody">
@@ -39,18 +41,22 @@ page_start($u['display_name'] . ' (@' . $u['username'] . ')', $self ? 'profile' 
         <?php if ($u['role'] === 'admin'): ?><span class="tag st-ans">ผู้ดูแลระบบ</span><?php endif; ?>
         <?php if ($u['status'] !== 'active'): ?><span class="tag st-closed">ถูกระงับ</span><?php endif; ?>
       </div>
+      <?php if ($canView): ?>
       <?php if ($u['bio']): ?><p class="bio"><?= nl2br(e($u['bio'])) ?></p><?php elseif ($self): ?><p class="bio muted">ยังไม่มีคำแนะนำตัว</p><?php endif; ?>
       <div class="stats">
         <span><b><?= $posts ?></b> โพสต์</span>
         <span><b><?= $circles ?></b> วง</span>
         <span>เข้าร่วม <?= e(thai_date($u['created_at'], false)) ?></span>
+        <?php if ($self && $u['is_private']): ?><span class="muted"><?= lock_icon() ?> บัญชีส่วนตัว</span><?php endif; ?>
       </div>
+      <?php endif; ?>
     </div>
     <div class="pact">
       <?php if ($self): ?>
         <a class="btn primary" href="<?= e(url('edit')) ?>">แก้ไขโปรไฟล์</a>
       <?php else: ?>
-        <a class="btn primary" href="<?= e(url('messages', ['with' => $u['username']])) ?>">ส่งข้อความ</a>
+        <?php if ($u['is_private'] || $rel !== 'none'): ?><?= friend_button($u, $me, false) ?><?php endif; ?>
+        <?php if ($canView): ?><a class="btn<?= $u['is_private'] ? '' : ' primary' ?>" href="<?= e(url('messages', ['with' => $u['username']])) ?>">ส่งข้อความ</a><?php endif; ?>
       <?php endif; ?>
       <?php if ($isAdmin && !$self): ?>
         <a class="btn" href="<?= e(url('admin_user', ['id' => $u['id']])) ?>">จัดการในหลังบ้าน</a>
@@ -59,7 +65,15 @@ page_start($u['display_name'] . ' (@' . $u['username'] . ')', $self ? 'profile' 
   </div>
 </section>
 
-<?php if (!$self && $u['status'] === 'active'): ?>
+<?php if (!$canView): ?>
+<section class="card private-note">
+  <?= lock_icon() ?>
+  <div><b>บัญชีนี้เป็นส่วนตัว</b>
+  <p class="muted"><?= $rel === 'sent' ? 'ส่งคำขอแล้ว เมื่อ ' . e($u['display_name']) . ' ตอบรับ จะเห็นโพสต์และข้อมูลโปรไฟล์' : ($rel === 'received' ? e($u['display_name']) . ' ขอเป็นเพื่อนกับคุณ ตอบรับแล้วจะเห็นโพสต์ของกันและกัน' : 'ขอเป็นเพื่อนก่อน เมื่อเขาตอบรับจะเห็นโพสต์และข้อมูลโปรไฟล์') ?></p></div>
+</section>
+<?php endif; ?>
+
+<?php if (!$self && $u['status'] === 'active' && $canView): ?>
 <section class="card">
   <h2>ใส่ <?= e($u['display_name']) ?> ไว้ในวงของคุณ</h2>
   <?php if (!$myCircles): ?>
@@ -75,7 +89,7 @@ page_start($u['display_name'] . ' (@' . $u['username'] . ')', $self ? 'profile' 
 <?php if ($self && !$before): ?><section class="card compose-card"><?= compose_form($me, 'prof') ?></section><?php endif; ?>
 
 <section class="feed" aria-label="โพสต์ของ <?= e($u['display_name']) ?>">
-  <?php if (!$list): ?><div class="empty"><p><b><?= $self ? 'คุณยังไม่ได้โพสต์' : 'ยังไม่มีโพสต์ที่คุณเห็นได้' ?></b></p><?php if (!$self): ?><p class="muted">เขาอาจโพสต์ให้เฉพาะบางวง</p><?php endif; ?></div><?php endif; ?>
+  <?php if (!$list && $canView): ?><div class="empty"><p><b><?= $self ? 'คุณยังไม่ได้โพสต์' : 'ยังไม่มีโพสต์ที่คุณเห็นได้' ?></b></p><?php if (!$self): ?><p class="muted">เขาอาจโพสต์ให้เฉพาะบางวง</p><?php endif; ?></div><?php endif; ?>
   <?php foreach ($list as $p) echo render_post($p, $me); ?>
 </section>
 <?php if ($more): ?><div class="more"><a class="btn" href="<?= e(url('profile', ['u' => $u['username'], 'before' => end($list)['id']])) ?>">โพสต์ก่อนหน้า</a></div><?php endif; ?>

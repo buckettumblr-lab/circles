@@ -13,7 +13,7 @@ foreach (q('SELECT cm.circle_id, u.id, u.username, u.display_name, u.avatar_path
     $members[$r['circle_id']][] = $r;
 }
 // คนที่ยังไม่อยู่ในวงไหนของฉันเลย
-$outside = q("SELECT id, username, display_name, avatar_path FROM users
+$outside = q("SELECT id, username, display_name, avatar_path, is_private FROM users
               WHERE status = 'active' AND id <> ? AND id NOT IN (
                 SELECT cm.member_id FROM circle_members cm JOIN circles c ON c.id = cm.circle_id WHERE c.owner_id = ?)
               ORDER BY last_login_at IS NULL, last_login_at DESC LIMIT 30", [$uid, $uid])->fetchAll();
@@ -66,7 +66,7 @@ page_start('วงของฉัน', 'circles');
   <ul class="people">
     <?php foreach ($outside as $p): ?>
     <li>
-      <a class="who" href="<?= e(profile_url($p['username'])) ?>"><?= avatar($p, 40) ?><span><b><?= e($p['display_name']) ?></b><small>@<?= e($p['username']) ?></small></span></a>
+      <a class="who" href="<?= e(profile_url($p['username'])) ?>"><?= avatar($p, 40) ?><span><b><?= e($p['display_name']) ?><?= $p['is_private'] ? ' ' . lock_icon() : '' ?></b><small>@<?= e($p['username']) ?></small></span></a>
       <?= act_form('member_add', ['user' => $p['id']], '<label class="sr" for="o' . (int)$p['id'] . '">เลือกวง</label><select id="o' . (int)$p['id'] . '" name="circle" class="mini-select">'
           . implode('', array_map(fn($c) => '<option value="' . (int)$c['id'] . '">' . e($c['name']) . '</option>', $circles)) . '</select><button class="btn small" type="submit">ใส่วง</button>', 'inline-form') ?>
     </li>

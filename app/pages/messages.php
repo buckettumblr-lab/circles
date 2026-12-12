@@ -6,6 +6,13 @@ $with = null;
 if (isset($_GET['with'])) {
     $with = q('SELECT id, username, display_name, avatar_path, status, role FROM users WHERE username = ?', [strtolower((string)$_GET['with'])])->fetch() ?: null;
     if (!$with || (int)$with['id'] === (int)$me['id']) redirect(url('messages'));
+    // บัญชีส่วนตัว: ทักได้เมื่อเป็นเพื่อน อยู่ในวงของเขา หรือเคยคุยกันแล้ว
+    $full = q('SELECT * FROM users WHERE id = ?', [$with['id']])->fetch();
+    $talked = (bool)q('SELECT 1 FROM messages WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?) LIMIT 1', [$me['id'], $with['id'], $with['id'], $me['id']])->fetch();
+    if (!$talked && !can_view_profile($full, $me)) {
+        flash($with['display_name'] . ' เป็นบัญชีส่วนตัว ขอเป็นเพื่อนก่อนจึงจะส่งข้อความได้', 'warn');
+        redirect(profile_url($with['username']));
+    }
 }
 
 if (is_post() && $with) {

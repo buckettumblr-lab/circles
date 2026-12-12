@@ -8,13 +8,75 @@ const CIRCLE_COLORS = ['#2FB394', '#157F66', '#3A9E8C', '#178A85', '#5BC8AC', '#
 const POST_MAX_IMAGES = 4;
 
 // เงื่อนไข "ผู้ใช้ $uid เห็นโพสต์ p นี้ได้" (ต้อง JOIN users au ON au.id = p.author_id)
+//   โพสต์สาธารณะของบัญชีส่วนตัว เห็นเฉพาะเพื่อน และคนที่เจ้าของใส่ไว้ในวงของเขา
+//   โพสต์ที่ส่งถึงวงหรือถึงตัวเราโดยตรง เห็นได้เสมอ (เจ้าของเลือกเอง)
 function vis_sql(int $uid): array
 {
     $sql = "p.deleted_at IS NULL AND au.status = 'active' AND (
-        p.author_id = ? OR p.visibility = 'public'
+        p.author_id = ?
+        OR (p.visibility = 'public' AND (au.is_private = 0
+            OR EXISTS (SELECT 1 FROM friendships f WHERE f.status = 'accepted' AND ((f.requester_id = au.id AND f.addressee_id = ?) OR (f.addressee_id = au.id AND f.requester_id = ?)))
+            OR EXISTS (SELECT 1 FROM circle_members cmo JOIN circles co ON co.id = cmo.circle_id WHERE co.owner_id = au.id AND cmo.member_id = ?)))
         OR EXISTS (SELECT 1 FROM post_audience_circles pac JOIN circle_members cm ON cm.circle_id = pac.circle_id WHERE pac.post_id = p.id AND cm.member_id = ?)
         OR EXISTS (SELECT 1 FROM post_audience_users pau WHERE pau.post_id = p.id AND pau.user_id = ?))";
-    return [$sql, [$uid, $uid, $uid]];
+    return [$sql, [$uid, $uid, $uid, $uid, $uid, $uid]];
+}
+
+// ---------- เพื่อน และบัญชีส่วนตัว ----------
+// ความสัมพันธ์ระหว่างฉันกับอีกคน: self, friends, sent (ฉันขอไปแล้ว), received (เขาขอมา), none
+function relation(int $me, int $other): string
+{
+    if ($me === $other) return 'self';
+    $r = q('SELECT requester_id, status FROM friendships WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)', [$me, $other, $other, $me])->fetch();
+    if (!$r) return 'none';
+    if ($r['status'] === 'accepted') return 'friends';
+    return (int)$r['requester_id'] === $me ? 'sent' : 'received';
+}
+
+// เจ้าของ $u ใส่ $viewer ไว้ในวงของตัวเองหรือไม่
+function in_their_circles(int $ownerId, int $viewer): bool
+{
+    return (bool)q('SELECT 1 FROM circle_members cm JOIN circles c ON c.id = cm.circle_id WHERE c.owner_id = ? AND cm.member_id = ? LIMIT 1', [$ownerId, $viewer])->fetch();
+}
+
+// ดูข้อมูลโปรไฟล์ได้ไหม: บัญชีสาธารณะ, ตัวเอง, เพื่อน, คนที่เจ้าของใส่ไว้ในวง, ผู้ดูแลระบบ
+function can_view_profile(array $u, array $viewer): bool
+{
+    if (empty($u['is_private']) || (int)$u['id'] === (int)$viewer['id'] || $viewer['role'] === 'admin') return true;
+    return relation((int)$viewer['id'], (int)$u['id']) === 'friends' || in_their_circles((int)$u['id'], (int)$viewer['id']);
+}
+
+// ปุ่มเพื่อนตามความสัมพันธ์ ใช้ได้ทุกหน้า
+function friend_button(array $u, array $me, bool $small = true): string
+{
+    $rel = relation((int)$me['id'], (int)$u['id']);
+    $cls = 'btn' . ($small ? ' small' : '');
+    return match ($rel) {
+        'self' => '',
+        'friends' => '<span class="tag st-ok">เพื่อน</span>',
+        'sent' => act_form('friend_cancel', ['user' => $u['id']], '<button class="' . $cls . '" type="submit" title="กดเพื่อยกเลิกคำขอ">ส่งคำขอแล้ว</button>', 'inline-form'),
+        'received' => act_form('friend_accept', ['user' => $u['id']], '<button class="' . $cls . ' primary" type="submit">ตอบรับเป็นเพื่อน</button>', 'inline-form'),
+        default => act_form('friend_request', ['user' => $u['id']], '<button class="' . $cls . ' primary" type="submit">ขอเป็นเพื่อน</button>', 'inline-form'),
+    };
+}
+
+function lock_icon(): string
+{
+    return '<svg class="lock" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-label="บัญชีส่วนตัว" role="img"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+}
+
+// คนที่น่าจะรู้จัก: ยังไม่อยู่ในวงของฉัน ยังไม่เป็นเพื่อน/ยังไม่ได้ขอ เรียงตามจำนวนคนรู้จักร่วม
+function suggest_people(int $uid, int $limit = 6): array
+{
+    return q("SELECT u.id, u.username, u.display_name, u.avatar_path, u.bio, u.is_private,
+                (SELECT COUNT(DISTINCT c2.owner_id) FROM circles c2 JOIN circle_members m2 ON m2.circle_id = c2.id
+                  WHERE m2.member_id = u.id AND c2.owner_id IN (SELECT cm.member_id FROM circle_members cm JOIN circles c ON c.id = cm.circle_id WHERE c.owner_id = ?)) AS mutual
+              FROM users u
+              WHERE u.status = 'active' AND u.id <> ?
+                AND u.id NOT IN (SELECT cm.member_id FROM circle_members cm JOIN circles c ON c.id = cm.circle_id WHERE c.owner_id = ?)
+                AND NOT EXISTS (SELECT 1 FROM friendships f WHERE (f.requester_id = ? AND f.addressee_id = u.id) OR (f.requester_id = u.id AND f.addressee_id = ?))
+              ORDER BY mutual DESC, u.last_login_at IS NULL, u.last_login_at DESC, u.id DESC
+              LIMIT ?", [$uid, $uid, $uid, $uid, $uid, $limit])->fetchAll();
 }
 
 function load_posts(int $uid, string $extraWhere = '1', array $extraParams = [], int $limit = 20, int $before = 0): array
