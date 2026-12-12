@@ -86,11 +86,11 @@ $noUsers = (int)q('SELECT COUNT(*) FROM users')->fetchColumn() === 0;
 if (!allow_register() && !$noUsers) google_fail('ยังไม่มีบัญชีที่ใช้อีเมลนี้ และตอนนี้ปิดรับสมัคร ติดต่อผู้ดูแลระบบ');
 if (!$verified) google_fail('อีเมลของบัญชี Google นี้ยังไม่ได้ยืนยัน');
 
-$base = preg_replace('/[^a-z0-9_]/', '_', explode('@', $email)[0]);
+$base = preg_replace('/[^a-z0-9_]/', '_', strtolower(explode('@', $email)[0]));
 $base = substr(trim((string)$base, '_'), 0, 24) ?: 'user';
 if (strlen($base) < 3) $base .= '_cs';
 $username = $base;
-for ($i = 0; q('SELECT 1 FROM users WHERE username = ?', [$username])->fetch(); $i++) {
+for ($i = 0; !username_ok($username) || q('SELECT 1 FROM users WHERE username = ?', [$username])->fetch(); $i++) {
     $username = $base . random_int(10, 9999);
     if ($i > 20) google_fail('สร้างชื่อผู้ใช้ไม่สำเร็จ ลองสมัครแบบปกติ');
 }

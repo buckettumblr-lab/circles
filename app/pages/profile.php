@@ -15,14 +15,22 @@ if (!$u || ($u['status'] !== 'active' && !$isAdmin)) {
 }
 
 $self = (int)$u['id'] === (int)$me['id'];
-$posts = (int)q('SELECT COUNT(*) FROM posts WHERE author_id = ? AND deleted_at IS NULL', [$u['id']])->fetchColumn();
+$before = (int)($_GET['before'] ?? 0);
+$limit = 20;
+$list = load_posts((int)$me['id'], 'p.author_id = ?', [$u['id']], $limit + 1, $before);
+$more = count($list) > $limit;
+$list = array_slice($list, 0, $limit);
+[$vis, $vp] = vis_sql((int)$me['id']);
+$posts = (int)q("SELECT COUNT(*) FROM posts p JOIN users au ON au.id = p.author_id WHERE $vis AND p.author_id = ?", array_merge($vp, [$u['id']]))->fetchColumn();
+$myCircles = $self ? [] : my_circles((int)$me['id']);
+$inMine = $self ? [] : array_map('intval', q('SELECT cm.circle_id FROM circle_members cm JOIN circles c ON c.id = cm.circle_id WHERE c.owner_id = ? AND cm.member_id = ?', [$me['id'], $u['id']])->fetchAll(PDO::FETCH_COLUMN));
 $circles = (int)q('SELECT COUNT(*) FROM circles WHERE owner_id = ?', [$u['id']])->fetchColumn();
 
-page_start($u['display_name'], $self ? 'profile' : '');
+page_start($u['display_name'] . ' (@' . $u['username'] . ')', $self ? 'profile' : '');
 ?>
 <header class="head"><div><h1><?= e($u['display_name']) ?></h1><small><?= $posts ?> โพสต์</small></div></header>
 <section class="profile">
-  <div class="cover" style="--c:<?= e(['#157F66', '#1E9E80', '#2FB394', '#178A85', '#3A9E8C', '#0F6E5A', '#26A69A', '#1F8A8A'][(int)$u['id'] % 8]) ?>"></div>
+  <div class="cover"></div>
   <div class="pbody">
     <div class="pav"><?= avatar($u, 112) ?></div>
     <div class="pmain">
@@ -51,8 +59,24 @@ page_start($u['display_name'], $self ? 'profile' : '');
   </div>
 </section>
 
+<?php if (!$self && $u['status'] === 'active'): ?>
 <section class="card">
-  <h2>โพสต์</h2>
-  <p class="muted">ระบบโพสต์จริงยังไม่เปิดใช้ ลองใช้<a href="<?= e(BASE) ?>demo/timeline.html">ต้นแบบไทม์ไลน์</a>ไปก่อน</p>
+  <h2>ใส่ <?= e($u['display_name']) ?> ไว้ในวงของคุณ</h2>
+  <?php if (!$myCircles): ?>
+    <p class="muted">ยังไม่มีวง <a href="<?= e(url('circles')) ?>">สร้างวงก่อน</a></p>
+  <?php else: ?>
+    <?php $boxes = ''; foreach ($myCircles as $c) $boxes .= '<label class="pill"><input type="checkbox" name="circles[]" value="' . (int)$c['id'] . '"' . (in_array((int)$c['id'], $inMine, true) ? ' checked' : '') . '><i class="cdot" style="background:' . e($c['color']) . '"></i><span>' . e($c['name']) . '</span></label>'; ?>
+    <?= act_form('member_set', ['user' => $u['id']], '<div class="pills">' . $boxes . '</div><button class="btn primary small" type="submit">บันทึกวง</button>', 'stack-form') ?>
+    <p class="muted small">เขาจะไม่รู้ว่าอยู่ในวงชื่ออะไร แต่จะเห็นโพสต์ที่คุณส่งให้วงนั้น</p>
+  <?php endif; ?>
 </section>
+<?php endif; ?>
+
+<?php if ($self && !$before): ?><section class="card compose-card"><?= compose_form($me, 'prof') ?></section><?php endif; ?>
+
+<section class="feed" aria-label="โพสต์ของ <?= e($u['display_name']) ?>">
+  <?php if (!$list): ?><div class="empty"><p><b><?= $self ? 'คุณยังไม่ได้โพสต์' : 'ยังไม่มีโพสต์ที่คุณเห็นได้' ?></b></p><?php if (!$self): ?><p class="muted">เขาอาจโพสต์ให้เฉพาะบางวง</p><?php endif; ?></div><?php endif; ?>
+  <?php foreach ($list as $p) echo render_post($p, $me); ?>
+</section>
+<?php if ($more): ?><div class="more"><a class="btn" href="<?= e(url('profile', ['u' => $u['username'], 'before' => end($list)['id']])) ?>">โพสต์ก่อนหน้า</a></div><?php endif; ?>
 <?php page_end();

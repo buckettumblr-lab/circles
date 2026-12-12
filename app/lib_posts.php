@@ -1,0 +1,204 @@
+<?php
+declare(strict_types=1);
+defined('BASE') || exit;
+
+// ---------- โพสต์ วง ความเห็น ----------
+
+const CIRCLE_COLORS = ['#2FB394', '#157F66', '#3A9E8C', '#178A85', '#5BC8AC', '#0F6E5A'];
+const POST_MAX_IMAGES = 4;
+
+// เงื่อนไข "ผู้ใช้ $uid เห็นโพสต์ p นี้ได้" (ต้อง JOIN users au ON au.id = p.author_id)
+function vis_sql(int $uid): array
+{
+    $sql = "p.deleted_at IS NULL AND au.status = 'active' AND (
+        p.author_id = ? OR p.visibility = 'public'
+        OR EXISTS (SELECT 1 FROM post_audience_circles pac JOIN circle_members cm ON cm.circle_id = pac.circle_id WHERE pac.post_id = p.id AND cm.member_id = ?)
+        OR EXISTS (SELECT 1 FROM post_audience_users pau WHERE pau.post_id = p.id AND pau.user_id = ?))";
+    return [$sql, [$uid, $uid, $uid]];
+}
+
+function load_posts(int $uid, string $extraWhere = '1', array $extraParams = [], int $limit = 20, int $before = 0): array
+{
+    [$vis, $vp] = vis_sql($uid);
+    $params = array_merge([$uid], $vp, $extraParams);
+    $where = "$vis AND ($extraWhere)";
+    if ($before > 0) {
+        $where .= ' AND p.id < ?';
+        $params[] = $before;
+    }
+    $params[] = $limit;
+    $rows = q("SELECT p.*, au.username, au.display_name, au.avatar_path, au.role AS author_role,
+                      EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked
+               FROM posts p JOIN users au ON au.id = p.author_id
+               WHERE $where ORDER BY p.id DESC LIMIT ?", $params)->fetchAll();
+    if (!$rows) return [];
+    $ids = array_column($rows, 'id');
+    $in = implode(',', array_fill(0, count($ids), '?'));
+    $media = [];
+    foreach (q("SELECT * FROM post_media WHERE post_id IN ($in) ORDER BY sort_order", $ids)->fetchAll() as $m) $media[$m['post_id']][] = $m;
+    $aud = [];
+    foreach (q("SELECT pac.post_id, c.name FROM post_audience_circles pac JOIN circles c ON c.id = pac.circle_id WHERE pac.post_id IN ($in) ORDER BY c.sort_order, c.name", $ids)->fetchAll() as $a) $aud[$a['post_id']][] = $a['name'];
+    foreach ($rows as &$r) {
+        $r['media'] = $media[$r['id']] ?? [];
+        $r['circle_names'] = $aud[$r['id']] ?? [];
+    }
+    return $rows;
+}
+
+function load_post(int $uid, int $id): ?array
+{
+    $r = load_posts($uid, 'p.id = ?', [$id], 1);
+    return $r[0] ?? null;
+}
+
+function my_circles(int $uid): array
+{
+    return q('SELECT c.*, (SELECT COUNT(*) FROM circle_members cm WHERE cm.circle_id = c.id) AS n
+              FROM circles c WHERE c.owner_id = ? ORDER BY c.sort_order, c.name', [$uid])->fetchAll();
+}
+
+// ข้อความโพสต์: กันโค้ด แล้วทำ @ชื่อ และลิงก์ให้กดได้
+function rich_text(string $s): string
+{
+    $h = e($s);
+    $h = preg_replace_callback('~\bhttps?://[^\s<]+~u', function ($m) {
+        $u = rtrim($m[0], '.,);:!?');
+        $tail = substr($m[0], strlen($u));
+        return '<a href="' . $u . '" target="_blank" rel="noopener nofollow ugc">' . $u . '</a>' . $tail;
+    }, $h);
+    $h = preg_replace_callback('/(^|[^A-Za-z0-9_\/])@([A-Za-z0-9_]{3,30})/u', function ($m) {
+        return $m[1] . '<a class="mention" href="' . e(profile_url(strtolower($m[2]))) . '">@' . $m[2] . '</a>';
+    }, $h);
+    return nl2br($h, false);
+}
+
+function mentions(string $s): array
+{
+    preg_match_all('/(?:^|[^A-Za-z0-9_\/])@([A-Za-z0-9_]{3,30})/u', $s, $m);
+    return array_values(array_unique(array_map('strtolower', $m[1])));
+}
+
+function notify(int $to, int $actor, string $type, ?int $postId = null, ?int $commentId = null): void
+{
+    if ($to === $actor) return;
+    q('INSERT INTO notifications (user_id, actor_id, type, post_id, comment_id) VALUES (?,?,?,?,?)', [$to, $actor, $type, $postId, $commentId]);
+}
+
+function audience_label(array $p, int $viewer): string
+{
+    if ($p['visibility'] === 'public') return 'สาธารณะ';
+    if ((int)$p['author_id'] === $viewer) {
+        return $p['circle_names'] ? implode(', ', $p['circle_names']) : 'เฉพาะฉัน';
+    }
+    return 'เฉพาะวง';
+}
+
+function act_form(string $action, array $fields, string $inner, string $class = '', string $attrs = ''): string
+{
+    $h = '<form method="post" action="' . e(url('act')) . '"' . ($class ? ' class="' . $class . '"' : '') . ($attrs ? ' ' . $attrs : '') . '>' . csrf_field()
+        . '<input type="hidden" name="a" value="' . e($action) . '">'
+        . '<input type="hidden" name="back" value="' . e($_SERVER['REQUEST_URI'] ?? BASE) . '">';
+    foreach ($fields as $k => $v) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e($v) . '">';
+    return $h . $inner . '</form>';
+}
+
+function post_icon(string $name): string
+{
+    $p = [
+        'comment' => '<path d="M4 5h16v11H9l-5 4z"/>',
+        'heart'   => '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+        'trash'   => '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+        'globe'   => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
+        'ring'    => '<circle cx="12" cy="12" r="8"/>',
+        'image'   => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 8"/>',
+    ][$name] ?? '';
+    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $p . '</svg>';
+}
+
+function render_post(array $p, array $me, bool $full = false): string
+{
+    $mine = (int)$p['author_id'] === (int)$me['id'];
+    $canDel = $mine || $me['role'] === 'admin';
+    $link = post_url((int)$p['id']);
+    $h = '<article class="post" id="p' . (int)$p['id'] . '">';
+    $h .= '<a class="post-av" href="' . e(profile_url($p['username'])) . '">' . avatar(['id' => $p['author_id'], 'display_name' => $p['display_name'], 'avatar_path' => $p['avatar_path']], 44) . '</a>';
+    $h .= '<div class="post-main"><div class="post-top"><a class="post-name" href="' . e(profile_url($p['username'])) . '"><b>' . e($p['display_name']) . '</b> <span>@' . e($p['username']) . '</span></a>';
+    $h .= '<span class="post-meta"><a href="' . e($link) . '" title="' . e(thai_date($p['created_at'])) . '">' . e(ago($p['created_at'])) . '</a> · '
+        . '<span class="aud">' . post_icon($p['visibility'] === 'public' ? 'globe' : 'ring') . e(audience_label($p, (int)$me['id'])) . '</span></span>';
+    if ($canDel) {
+        $h .= act_form('post_delete', ['id' => $p['id']], '<button class="icon-btn" type="submit" title="ลบโพสต์" aria-label="ลบโพสต์">' . post_icon('trash') . '</button>', 'post-del', 'data-confirm="ลบโพสต์นี้?"');
+    }
+    $h .= '</div>';
+    if ((string)$p['body'] !== '') $h .= '<div class="post-body' . ($full ? ' full' : '') . '">' . rich_text((string)$p['body']) . '</div>';
+    if ($p['media']) {
+        $h .= '<div class="media n' . min(count($p['media']), 4) . '">';
+        foreach ($p['media'] as $m) {
+            $src = BASE . $m['path'];
+            $h .= '<a href="' . e($src) . '" target="_blank" rel="noopener"><img src="' . e($src) . '" alt="" loading="lazy"'
+                . ($m['width'] ? ' width="' . (int)$m['width'] . '" height="' . (int)$m['height'] . '"' : '') . '></a>';
+        }
+        $h .= '</div>';
+    }
+    $h .= '<div class="post-acts">';
+    $h .= '<a class="pa" href="' . e($link) . '#comments" aria-label="ความเห็น ' . (int)$p['comment_count'] . '">' . post_icon('comment') . '<span>' . ((int)$p['comment_count'] ?: '') . '</span></a>';
+    $h .= act_form('like', ['id' => $p['id']], '<button class="pa like' . ($p['liked'] ? ' on' : '') . '" type="submit" aria-pressed="' . ($p['liked'] ? 'true' : 'false') . '" aria-label="ถูกใจ">'
+        . post_icon('heart') . '<span>' . ((int)$p['like_count'] ?: '') . '</span></button>', '', 'data-like');
+    $h .= '</div></div></article>';
+    return $h;
+}
+
+function compose_form(array $me, string $idPrefix = 'c'): string
+{
+    $circles = my_circles((int)$me['id']);
+    $h = '<form class="compose" method="post" action="' . e(url('act')) . '" enctype="multipart/form-data">' . csrf_field()
+        . '<input type="hidden" name="a" value="post_create"><input type="hidden" name="back" value="' . e($_SERVER['REQUEST_URI'] ?? BASE) . '">'
+        . '<div class="compose-row">' . avatar($me, 44)
+        . '<div class="compose-main"><label class="sr" for="' . $idPrefix . '-body">ข้อความโพสต์</label>'
+        . '<textarea id="' . $idPrefix . '-body" name="body" rows="3" maxlength="5000" placeholder="มีอะไรอยากเล่าให้วงฟัง? พิมพ์ @ชื่อผู้ใช้ เพื่อแท็กเพื่อน"></textarea>'
+        . '<div class="thumbs" data-thumbs></div>'
+        . '<fieldset class="aud-pick"><legend>ใครเห็นโพสต์นี้</legend>'
+        . '<label class="pill"><input type="radio" name="visibility" value="public" data-aud="public">' . post_icon('globe') . '<span>สาธารณะ</span></label>';
+    if ($circles) {
+        foreach ($circles as $i => $c) {
+            $h .= '<label class="pill"><input type="checkbox" name="circles[]" value="' . (int)$c['id'] . '" data-aud="circle"' . ($i === 0 ? ' checked' : '') . '>'
+                . '<i class="cdot" style="background:' . e($c['color']) . '"></i><span>' . e($c['name']) . '</span></label>';
+        }
+    } else {
+        $h .= '<span class="muted small">ยังไม่มีวง <a href="' . e(url('circles')) . '">สร้างวงแรก</a> เพื่อเลือกคนเห็น</span>';
+    }
+    $h .= '<input type="radio" name="visibility" value="circles" data-aud="circles" class="sr"' . ($circles ? ' checked' : '') . ' tabindex="-1" aria-hidden="true">';
+    $h .= '</fieldset>'
+        . '<div class="compose-bar"><label class="icon-btn file-btn" title="เพิ่มรูป (สูงสุด ' . POST_MAX_IMAGES . ' รูป)">' . post_icon('image')
+        . '<input type="file" name="images[]" accept="image/jpeg,image/png,image/webp" multiple data-thumbs-for><span class="sr">เพิ่มรูป</span></label>'
+        . '<span class="aud-hint muted small" data-aud-hint></span>'
+        . '<button class="btn primary" type="submit">โพสต์</button></div>'
+        . '</div></div></form>';
+    // ไม่มีวง: ค่าเริ่มต้นเป็นสาธารณะ
+    if (!$circles) $h = str_replace('value="public" data-aud="public">', 'value="public" data-aud="public" checked>', $h);
+    return $h;
+}
+
+// ย่อรูปให้ด้านยาวไม่เกิน $max แล้วบันทึกเป็น JPG (ไม่มี GD -> เก็บไฟล์เดิม)
+function save_image(string $tmp, string $dir, string $name, int $max = 1600): ?array
+{
+    $info = @getimagesize($tmp);
+    $types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
+    $ext = $types[$info[2] ?? 0] ?? null;
+    if (!$ext) return null;
+    if (!is_dir($dir)) @mkdir($dir, 02775, true);
+    [$w, $h] = [(int)$info[0], (int)$info[1]];
+    if (function_exists('imagecreatefromstring')) {
+        $src = @imagecreatefromstring((string)file_get_contents($tmp));
+        if ($src) {
+            $k = min(1, $max / max($w, $h, 1));
+            $nw = max(1, (int)round($w * $k));
+            $nh = max(1, (int)round($h * $k));
+            $out = imagecreatetruecolor($nw, $nh);
+            imagefill($out, 0, 0, imagecolorallocate($out, 255, 255, 255));
+            imagecopyresampled($out, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+            if (imagejpeg($out, "$dir/$name.jpg", 85)) return ["$name.jpg", $nw, $nh, (int)filesize("$dir/$name.jpg")];
+        }
+    }
+    if (move_uploaded_file($tmp, "$dir/$name.$ext")) return ["$name.$ext", $w, $h, (int)filesize("$dir/$name.$ext")];
+    return null;
+}
