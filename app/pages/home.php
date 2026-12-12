@@ -46,7 +46,8 @@ if (!$before && $posts) {
 // แจ้งเตือนล่าสุด
 $unread = (int)q('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL', [$uid])->fetchColumn();
 $notes = q('SELECT n.type, n.created_at, u.display_name FROM notifications n JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? ORDER BY n.id DESC LIMIT 2', [$uid])->fetchAll();
-$noteText = ['like' => 'ถูกใจโพสต์', 'comment' => 'แสดงความเห็น', 'tag' => 'แท็กคุณ', 'event' => 'ชวนไปนัด'];
+$sugg = $before ? [] : suggest_people($uid, 6);
+$noteText = ['like' => 'ถูกใจโพสต์', 'comment' => 'แสดงความเห็น', 'tag' => 'แท็กคุณ', 'event' => 'ชวนไปนัด', 'friend_request' => 'ขอเป็นเพื่อน', 'friend_accept' => 'ตอบรับเป็นเพื่อน'];
 
 // ขนาดการ์ด: แถวละ 12 ช่อง สลับ 7+5 กับ 5+7
 function tile_span(int $i): int
@@ -103,6 +104,28 @@ page_start('หน้าแรก', 'home', 'bento');
       </section>
     </div>
   </div>
+<?php endif; ?>
+
+<?php if ($sugg): ?>
+  <section class="tile s12 sugg" aria-labelledby="sugg-t">
+    <div class="tile-head"><h2 id="sugg-t">แนะนำให้รู้จัก</h2><a class="tile-tag" href="<?= e(url('people')) ?>">ค้นหาคนทั้งหมด →</a></div>
+    <ul class="sugg-list">
+      <?php foreach ($sugg as $s): ?>
+      <li class="sugg-card">
+        <a class="sugg-who" href="<?= e(profile_url($s['username'])) ?>"><?= avatar($s, 56) ?><b><?= e($s['display_name']) ?><?= $s['is_private'] ? ' ' . lock_icon() : '' ?></b><small>@<?= e($s['username']) ?></small></a>
+        <small class="sugg-why"><?= (int)$s['mutual'] ? 'คนรู้จักร่วม ' . (int)$s['mutual'] . ' คน' : ($s['is_private'] ? 'บัญชีส่วนตัว' : 'สมาชิกในระบบ') ?></small>
+        <?php if ($s['is_private']): ?>
+          <?= friend_button($s, $me) ?>
+        <?php elseif ($circles): ?>
+          <?= act_form('member_add', ['user' => $s['id']], '<label class="sr" for="sg' . (int)$s['id'] . '">เลือกวง</label><select id="sg' . (int)$s['id'] . '" name="circle" class="mini-select">'
+              . implode('', array_map(fn($c) => '<option value="' . (int)$c['id'] . '">' . e($c['name']) . '</option>', $circles)) . '</select><button class="btn small primary" type="submit">ใส่วง</button>', 'sugg-form') ?>
+        <?php else: ?>
+          <a class="btn small" href="<?= e(url('circles')) ?>">สร้างวงก่อน</a>
+        <?php endif; ?>
+      </li>
+      <?php endforeach; ?>
+    </ul>
+  </section>
 <?php endif; ?>
 
   <nav class="tile s12 feed-bar" aria-label="เลือกฟีด">

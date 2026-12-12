@@ -8,7 +8,8 @@ $rows = q('SELECT n.*, u.username, u.display_name, u.avatar_path, p.body AS post
            WHERE n.user_id = ? ORDER BY n.id DESC LIMIT 60', [$me['id']])->fetchAll();
 q('UPDATE notifications SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL', [$me['id']]);
 
-$text = ['like' => 'ถูกใจโพสต์ของคุณ', 'comment' => 'แสดงความเห็นในโพสต์ของคุณ', 'tag' => 'แท็กคุณในโพสต์', 'event' => 'ชวนคุณไปนัด'];
+$text = ['like' => 'ถูกใจโพสต์ของคุณ', 'comment' => 'แสดงความเห็นในโพสต์ของคุณ', 'tag' => 'แท็กคุณในโพสต์', 'event' => 'ชวนคุณไปนัด',
+         'friend_request' => 'ขอเป็นเพื่อนกับคุณ', 'friend_accept' => 'ตอบรับเป็นเพื่อนแล้ว'];
 
 page_start('แจ้งเตือน', 'notifications');
 ?>
@@ -17,7 +18,7 @@ page_start('แจ้งเตือน', 'notifications');
   <div class="empty"><?= icon('bell') ?><p><b>ยังไม่มีแจ้งเตือน</b></p><p class="muted">เมื่อมีคนถูกใจ แสดงความเห็น หรือแท็กคุณ จะขึ้นที่นี่</p></div>
 <?php endif; ?>
 <ul class="notifs">
-  <?php foreach ($rows as $n): $href = $n['post_id'] ? post_url((int)$n['post_id']) . ($n['comment_id'] ? '#c' . (int)$n['comment_id'] : '') : profile_url($n['username']); ?>
+  <?php foreach ($rows as $n): $href = $n['type'] === 'friend_request' ? url('friends') : ($n['post_id'] ? post_url((int)$n['post_id']) . ($n['comment_id'] ? '#c' . (int)$n['comment_id'] : '') : profile_url($n['username'])); ?>
   <li class="<?= $n['read_at'] ? '' : 'new' ?>">
     <a href="<?= e($href) ?>">
       <?= avatar(['id' => $n['actor_id'], 'display_name' => $n['display_name'], 'avatar_path' => $n['avatar_path']], 40) ?>

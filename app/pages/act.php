@@ -178,6 +178,42 @@ case 'member_set':
     }
     back_to($back, 'บันทึกวงของ ' . $u['display_name'] . ' แล้ว');
 
+case 'friend_request':
+    $u = q("SELECT id, display_name FROM users WHERE id = ? AND status = 'active'", [(int)($_POST['user'] ?? 0)])->fetch();
+    if (!$u || (int)$u['id'] === $uid) back_to($back);
+    $rel = relation($uid, (int)$u['id']);
+    if ($rel === 'received') {
+        // เขาขอมาก่อนแล้ว: ถือว่าตอบรับเลย
+        q("UPDATE friendships SET status = 'accepted', responded_at = NOW() WHERE requester_id = ? AND addressee_id = ?", [$u['id'], $uid]);
+        notify((int)$u['id'], $uid, 'friend_accept');
+        back_to($back, 'เป็นเพื่อนกับ ' . $u['display_name'] . ' แล้ว');
+    }
+    if ($rel === 'none') {
+        q('INSERT IGNORE INTO friendships (requester_id, addressee_id) VALUES (?,?)', [$uid, $u['id']]);
+        notify((int)$u['id'], $uid, 'friend_request');
+    }
+    back_to($back, 'ส่งคำขอเป็นเพื่อนถึง ' . $u['display_name'] . ' แล้ว รอเขาตอบรับ');
+
+case 'friend_cancel':
+    q("DELETE FROM friendships WHERE requester_id = ? AND addressee_id = ? AND status = 'pending'", [$uid, (int)($_POST['user'] ?? 0)]);
+    q("DELETE FROM notifications WHERE user_id = ? AND actor_id = ? AND type = 'friend_request'", [(int)($_POST['user'] ?? 0), $uid]);
+    back_to($back, 'ยกเลิกคำขอแล้ว');
+
+case 'friend_accept':
+    $from = (int)($_POST['user'] ?? 0);
+    $n = q("UPDATE friendships SET status = 'accepted', responded_at = NOW() WHERE requester_id = ? AND addressee_id = ? AND status = 'pending'", [$from, $uid])->rowCount();
+    if ($n) notify($from, $uid, 'friend_accept');
+    back_to($back, $n ? 'ตอบรับเป็นเพื่อนแล้ว' : null);
+
+case 'friend_decline':
+    q("DELETE FROM friendships WHERE requester_id = ? AND addressee_id = ? AND status = 'pending'", [(int)($_POST['user'] ?? 0), $uid]);
+    back_to($back, 'ปฏิเสธคำขอแล้ว เขาจะไม่ได้รับแจ้ง');
+
+case 'unfriend':
+    $o = (int)($_POST['user'] ?? 0);
+    q("DELETE FROM friendships WHERE status = 'accepted' AND ((requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?))", [$uid, $o, $o, $uid]);
+    back_to($back, 'เลิกเป็นเพื่อนแล้ว');
+
 default:
     back_to($back);
 }

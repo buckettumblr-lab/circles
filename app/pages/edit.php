@@ -17,7 +17,8 @@ if (is_post()) {
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $err[] = 'รูปแบบอีเมลไม่ถูกต้อง';
         if (!$err && $email !== '' && q('SELECT 1 FROM users WHERE email = ? AND id <> ?', [$email, $me['id']])->fetch()) $err[] = 'อีเมลนี้มีบัญชีอื่นใช้แล้ว';
         if (!$err) {
-            q('UPDATE users SET display_name = ?, bio = ?, email = ? WHERE id = ?', [$name, $bio !== '' ? $bio : null, $email !== '' ? $email : null, $me['id']]);
+            $private = isset($_POST['is_private']) ? 1 : 0;
+            q('UPDATE users SET display_name = ?, bio = ?, email = ?, is_private = ? WHERE id = ?', [$name, $bio !== '' ? $bio : null, $email !== '' ? $email : null, $private, $me['id']]);
             flash('บันทึกโปรไฟล์แล้ว');
             redirect(url('profile', ['u' => $me['username']]));
         }
@@ -134,6 +135,7 @@ page_start('แก้ไขโปรไฟล์', 'profile');
     <input id="email" name="email" type="email" value="<?= e($me['email']) ?>">
     <label for="bio">แนะนำตัว <small>ไม่เกิน 300 ตัวอักษร</small></label>
     <textarea id="bio" name="bio" rows="4" maxlength="300"><?= e($me['bio']) ?></textarea>
+    <label class="check"><input type="checkbox" name="is_private" value="1"<?= $me['is_private'] ? ' checked' : '' ?>> <span><b>บัญชีส่วนตัว</b><br><small class="muted">คนอื่นค้นหาเจอและเห็นชื่อกับรูป แต่ดูโพสต์ แนะนำตัว และข้อมูลโปรไฟล์ไม่ได้ จนกว่าคุณจะตอบรับเป็นเพื่อน (คนที่คุณใส่ไว้ในวงยังเห็นได้ตามปกติ)</small></span></label>
     <button class="btn primary" type="submit">บันทึก</button>
   </form>
 </section>

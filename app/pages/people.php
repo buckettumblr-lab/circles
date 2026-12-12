@@ -14,7 +14,7 @@ if ($search !== '') {
     $params[] = $like;
     $params[] = $like;
 }
-$people = q("SELECT id, username, display_name, avatar_path, bio, role FROM users WHERE $where ORDER BY display_name LIMIT 60", $params)->fetchAll();
+$people = q("SELECT id, username, display_name, avatar_path, bio, role, is_private FROM users WHERE $where ORDER BY display_name LIMIT 60", $params)->fetchAll();
 
 // แต่ละคนอยู่ในวงไหนของฉันบ้าง
 $inCircles = [];
@@ -41,13 +41,14 @@ page_start('ค้นหาคน', 'people');
 <ul class="people list">
   <?php foreach ($people as $p): ?>
   <li>
-    <a class="who" href="<?= e(profile_url($p['username'])) ?>"><?= avatar($p, 44) ?><span><b><?= e($p['display_name']) ?></b><small>@<?= e($p['username']) ?><?= $p['role'] === 'admin' ? ' · ผู้ดูแลระบบ' : '' ?><?= isset($inCircles[$p['id']]) ? ' · อยู่ในวง ' . e(implode(', ', $inCircles[$p['id']])) : '' ?></small></span></a>
+    <a class="who" href="<?= e(profile_url($p['username'])) ?>"><?= avatar($p, 44) ?><span><b><?= e($p['display_name']) ?><?= $p['is_private'] ? ' ' . lock_icon() : '' ?></b><small>@<?= e($p['username']) ?><?= $p['role'] === 'admin' ? ' · ผู้ดูแลระบบ' : '' ?><?= isset($inCircles[$p['id']]) ? ' · อยู่ในวง ' . e(implode(', ', $inCircles[$p['id']])) : '' ?></small></span></a>
     <div class="row-gap tight">
       <?php if ($circles): ?>
       <?= act_form('member_add', ['user' => $p['id']], '<label class="sr" for="ac' . (int)$p['id'] . '">เลือกวง</label><select id="ac' . (int)$p['id'] . '" name="circle" class="mini-select">'
           . implode('', array_map(fn($c) => '<option value="' . (int)$c['id'] . '">' . e($c['name']) . '</option>', $circles)) . '</select><button class="btn small" type="submit">ใส่วง</button>', 'inline-form') ?>
       <?php endif; ?>
-      <a class="btn small" href="<?= e(url('messages', ['with' => $p['username']])) ?>">ข้อความ</a>
+      <?php $rel = relation((int)$me['id'], (int)$p['id']); if ($p['is_private'] || $rel !== 'none'): ?><?= friend_button($p, $me) ?><?php endif; ?>
+      <?php if (!$p['is_private'] || $rel === 'friends'): ?><a class="btn small" href="<?= e(url('messages', ['with' => $p['username']])) ?>">ข้อความ</a><?php endif; ?>
     </div>
   </li>
   <?php endforeach; ?>

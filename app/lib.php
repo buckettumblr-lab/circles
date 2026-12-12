@@ -69,7 +69,7 @@ function pretty_urls(): bool
 }
 
 const ROUTE_PAGES = [
-    'home' => '', 'people' => 'people', 'circles' => 'circles', 'notifications' => 'notifications',
+    'home' => '', 'people' => 'people', 'friends' => 'friends', 'circles' => 'circles', 'notifications' => 'notifications',
     'messages' => 'messages', 'support' => 'support', 'ticket' => 'ticket',
     'edit' => 'settings', 'login' => 'login', 'register' => 'register', 'logout' => 'logout', 'act' => 'act',
     'admin' => 'admin', 'admin_user' => 'admin/user', 'admin_tickets' => 'admin/tickets', 'admin_settings' => 'admin/settings',
@@ -77,7 +77,7 @@ const ROUTE_PAGES = [
 
 // ชื่อที่ห้ามใช้เป็นชื่อผู้ใช้ เพราะชนกับหน้าของระบบ
 const RESERVED_NAMES = [
-    'home', 'people', 'circles', 'notifications', 'messages', 'support', 'ticket', 'settings', 'edit', 'login', 'register',
+    'home', 'people', 'friends', 'circles', 'notifications', 'messages', 'support', 'ticket', 'settings', 'edit', 'login', 'register',
     'logout', 'act', 'admin', 'post', 'posts', 'profile', 'assets', 'uploads', 'demo', 'google', 'index', 'favicon',
     'manifest', 'api', 'about', 'help', 'search', 'explore', 'root', 'system', 'circle', 'www',
 ];
@@ -266,6 +266,7 @@ function badges(array $u): array
         'support'  => (int)q('SELECT COUNT(*) FROM tickets WHERE user_id = ? AND user_unread = 1', [$u['id']])->fetchColumn(),
         'admin'    => 0,
         'notifications' => (int)q('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL', [$u['id']])->fetchColumn(),
+        'friends'  => (int)q("SELECT COUNT(*) FROM friendships WHERE addressee_id = ? AND status = 'pending'", [$u['id']])->fetchColumn(),
     ];
     if ($u['role'] === 'admin') {
         $b['admin'] = (int)q("SELECT COUNT(*) FROM tickets WHERE admin_unread = 1 AND status <> 'closed'")->fetchColumn();
@@ -374,6 +375,7 @@ function icon(string $name): string
         'circles' => '<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>',
         'bell'    => '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>',
         'search'  => '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+        'users'   => '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
         'x'       => '<path d="M6 6l12 12M18 6 6 18"/>',
     ][$name] ?? '';
     return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' . $p . '</svg>';
@@ -394,6 +396,7 @@ function page_start(string $title, string $active = '', bool|string $layout = fa
         ['people', 'ค้นหาคน', url('people'), 'search', 0],
         ['notifications', 'แจ้งเตือน', url('notifications'), 'bell', $b['notifications'] ?? 0],
         ['messages', 'ข้อความ', url('messages'), 'chat', $b['messages'] ?? 0],
+        ['friends', 'เพื่อน', url('friends'), 'users', $b['friends'] ?? 0],
         ['circles', 'วงของฉัน', url('circles'), 'circles', 0],
         ['profile', 'โปรไฟล์', $u ? profile_url($u['username']) : '#', 'user', 0],
         ['support', 'แจ้งปัญหา', url('support'), 'help', $b['support'] ?? 0],
@@ -412,7 +415,7 @@ function page_start(string $title, string $active = '', bool|string $layout = fa
 <meta name="theme-color" content="#F4F7F6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&family=Sora:wght@600;700&display=swap">
-<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=7">
+<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=8">
 </head>
 <body class="<?= $u ? 'in' : 'out' ?> pg-<?= e($active !== '' ? $active : 'other') ?> lay-<?= $bento ? 'bento' : ($wide ? 'wide' : 'std') ?>">
 <div class="app<?= $u ? ' bento-app' : '' ?>">

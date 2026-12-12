@@ -563,6 +563,22 @@ body.lay-bento .bento-app .flash{margin:0 0 16px}
   .bento-app .head h1{font-size:21px}
   .bento-app .dm{height:calc(100dvh - 170px)}
 }
+/* ---------- แนะนำให้รู้จัก, บัญชีส่วนตัว ---------- */
+.sugg{padding:18px 20px}
+.sugg-list{list-style:none;margin:6px 0 0;padding:2px 2px 6px;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(170px,1fr);gap:12px;overflow-x:auto;scrollbar-width:thin}
+.sugg-card{display:grid;justify-items:center;align-content:start;gap:6px;text-align:center;padding:16px 12px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(180deg,var(--mint-soft),var(--card) 55%)}
+.sugg-who{display:grid;justify-items:center;gap:4px;text-decoration:none;color:var(--ink);line-height:1.25}
+.sugg-who b{font-size:15px;display:inline-flex;align-items:center;gap:4px}
+.sugg-who small,.sugg-why{color:var(--mute);font-size:12px}
+.sugg-why{min-height:16px}
+.sugg-form{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.sugg-card .inline-form{justify-content:center}
+.lock{color:var(--mute);vertical-align:-1px;flex:none}
+h1 .lock{width:18px;height:18px}
+.private-note{display:flex;gap:14px;align-items:flex-start}
+.private-note>.lock{width:28px;height:28px;color:var(--mint-d);margin-top:2px}
+.private-note p{margin:4px 0 0}
+@media (max-width:1240px){.tb-link .lb{display:none}.tb-link{padding:0 12px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* google sign-in, settings */
@@ -579,3 +595,4 @@ body.lay-bento .bento-app .flash{margin:0 0 16px}
 .steps a{color:var(--mint-d)}
 .auth-brand svg{color:var(--mint)}
 .bento-app .btn.dark{background:var(--grad-btn);border-color:transparent;color:#fff}
+.sugg-who .av{color:#fff}
