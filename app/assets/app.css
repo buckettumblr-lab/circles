@@ -426,7 +426,7 @@ details.menu[open]>form{position:absolute;right:0;top:calc(100% + 6px);z-index:1
 }
 /* ---------- หน้าแรกแบบเบนโต (แถบเมนูลอยด้านบน) ---------- */
 .bento-app{display:block;max-width:1240px;margin:0 auto;padding:16px 24px 40px}
-.bento-app .main{border:0;background:none;box-shadow:none;min-height:0;padding:0}
+body.lay-bento .bento-app .main{border:0;background:none;box-shadow:none;min-height:0;padding:0}
 .topbar{position:sticky;top:14px;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:16px;
   background:var(--blur);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border:1px solid var(--line);border-radius:999px;padding:8px 10px 8px 16px;margin-bottom:20px;box-shadow:0 6px 24px rgba(21,127,102,.08)}
@@ -441,7 +441,7 @@ details.menu[open]>form{position:absolute;right:0;top:calc(100% + 6px);z-index:1
 .tb-link .badge{position:absolute;top:-8px;right:-12px}
 .tb-right{display:flex;align-items:center;gap:8px}
 .tb-round{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:var(--card);color:var(--mute)}
-.tb-round:hover{color:var(--mint-d);border-color:var(--mint)}
+.tb-round:hover,.tb-round.on{color:var(--mint-d);border-color:var(--mint)}
 .tb-round svg{width:20px;height:20px}
 .tb-post{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 18px;border-radius:999px;background:var(--grad-btn);color:#fff;font-weight:700;text-decoration:none;box-shadow:0 4px 14px rgba(21,127,102,.25)}
 .tb-post:hover{filter:brightness(1.08)}
@@ -538,6 +538,31 @@ a.mini:hover{border-color:var(--mint)}
   .fb-title{display:none}
   .lay-bento .post-btn{display:none}
 }
+/* ---------- ทุกหน้า: แถบเมนูลอยด้านบน + การ์ดเนื้อหา ---------- */
+body.lay-std .bento-app{display:grid;grid-template-columns:minmax(0,1fr) 340px;column-gap:16px;align-items:start;align-content:start}
+body.lay-std .bento-app>.topbar{grid-column:1/-1}
+body.lay-wide .bento-app{display:block}
+body.lay-std .bento-app .main,body.lay-wide .bento-app .main{background:var(--card);border:1px solid var(--line);border-radius:24px;overflow:clip;min-height:0;padding-bottom:12px;box-shadow:0 2px 14px rgba(21,127,102,.05)}
+.bento-app .head{position:relative;top:auto;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:18px 20px 14px}
+.bento-app .head h1{font-size:24px;letter-spacing:-.2px}
+.bento-app .side{position:sticky;top:92px;height:auto;max-height:calc(100vh - 104px);padding:0;overflow-y:auto;scrollbar-width:none}
+.bento-app .side .widget{border-radius:24px}
+.bento-app .side-search{padding:0}
+.bento-app .side-foot{padding:0 8px}
+.bento-app .dm{height:calc(100vh - 124px);min-height:480px}
+.bento-app .flash{border-radius:16px;margin:12px 16px 0}
+body.lay-bento .bento-app .flash{margin:0 0 16px}
+.bento-app .cover{border-radius:0}
+@media (max-width:1080px){
+  body.lay-std .bento-app{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:700px){
+  body.lay-std .bento-app .main,body.lay-wide .bento-app .main{border-radius:20px;padding-bottom:12px}
+  body.in .bento-app .main{padding-bottom:12px}
+  .bento-app .head{padding:14px 16px 10px}
+  .bento-app .head h1{font-size:21px}
+  .bento-app .dm{height:calc(100dvh - 170px)}
+}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* google sign-in, settings */
@@ -553,3 +578,4 @@ a.mini:hover{border-color:var(--mint)}
 .steps{margin:0;padding-left:22px;display:grid;gap:8px}
 .steps a{color:var(--mint-d)}
 .auth-brand svg{color:var(--mint)}
+.bento-app .btn.dark{background:var(--grad-btn);border-color:transparent;color:#fff}

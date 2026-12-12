@@ -379,7 +379,8 @@ function icon(string $name): string
     return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' . $p . '</svg>';
 }
 
-// $layout: false = 3 คอลัมน์แบบ X, true = กว้าง (ไม่มีแถบขวา), 'bento' = หน้าแรกแบบเบนโต (แถบเมนูลอยด้านบน)
+// ทุกหน้าใช้แถบเมนูลอยด้านบน
+// $layout: false = เนื้อหา + แถบขวา, true = กว้างเต็ม (ไม่มีแถบขวา), 'bento' = หน้าแรกแบบการ์ดเบนโต
 function page_start(string $title, string $active = '', bool|string $layout = false): void
 {
     $u = me();
@@ -411,11 +412,11 @@ function page_start(string $title, string $active = '', bool|string $layout = fa
 <meta name="theme-color" content="#F4F7F6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&family=Sora:wght@600;700&display=swap">
-<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=6">
+<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=7">
 </head>
-<body class="<?= $u ? 'in' : 'out' ?> pg-<?= e($active !== '' ? $active : 'other') ?><?= $bento ? ' lay-bento' : '' ?>">
-<div class="app<?= $bento ? ' bento-app' : ($wide ? ' wide' : '') ?>">
-<?php if ($u && $bento): ?>
+<body class="<?= $u ? 'in' : 'out' ?> pg-<?= e($active !== '' ? $active : 'other') ?> lay-<?= $bento ? 'bento' : ($wide ? 'wide' : 'std') ?>">
+<div class="app<?= $u ? ' bento-app' : '' ?>">
+<?php if ($u): ?>
 <header class="topbar">
   <a class="tb-brand" href="<?= e(url('home')) ?>" aria-label="CircleS หน้าแรก"><?= logo(30) ?><span>CircleS</span></a>
   <nav class="tb-nav" aria-label="เมนูหลัก">
@@ -424,7 +425,7 @@ function page_start(string $title, string $active = '', bool|string $layout = fa
     <?php endforeach; ?>
   </nav>
   <div class="tb-right">
-    <a class="tb-round" href="<?= e(url('people')) ?>" aria-label="ค้นหาคน" title="ค้นหาคน"><?= icon('search') ?></a>
+    <a class="tb-round<?= $active === 'people' ? ' on' : '' ?>" href="<?= e(url('people')) ?>" aria-label="ค้นหาคน" title="ค้นหาคน"><?= icon('search') ?></a>
     <a class="tb-post" href="<?= e(url('home')) ?>#compose" data-open="#compose-dlg" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>โพสต์</span></a>
     <details class="tb-me">
       <summary aria-label="บัญชีของฉัน"><?= avatar($u, 36) ?></summary>
@@ -436,20 +437,6 @@ function page_start(string $title, string $active = '', bool|string $layout = fa
       </div>
     </details>
   </div>
-</header>
-<?php elseif ($u): ?>
-<header class="rail-wrap">
-<nav class="rail" aria-label="เมนูหลัก">
-  <a class="brand" href="<?= e(url('home')) ?>" aria-label="CircleS หน้าแรก"><?= logo(36) ?></a>
-  <?php foreach ($nav as [$key, $label, $href, $ic, $count]): ?>
-  <a class="nv<?= $active === $key ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $active === $key ? ' aria-current="page"' : '' ?>><span class="ic"><?= icon($ic) ?><?php if ($count): ?><b class="badge"><?= (int)$count > 99 ? '99+' : (int)$count ?></b><?php endif; ?></span><span class="lb"><?= e($label) ?></span></a>
-  <?php endforeach; ?>
-  <a class="post-btn" href="<?= e(url('home')) ?>#compose" data-open="#compose-dlg" aria-haspopup="dialog"><span class="lb">โพสต์</span><span class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></a>
-  <div class="acct">
-    <a class="acct-who" href="<?= e(profile_url($u['username'])) ?>"><?= avatar($u, 40) ?><span class="lb"><b><?= e($u['display_name']) ?></b><small>@<?= e($u['username']) ?></small></span></a>
-    <form method="post" action="<?= e(url('logout')) ?>" class="lb"><?= csrf_field() ?><button class="acct-out" type="submit" title="ออกจากระบบ" aria-label="ออกจากระบบ"><?= icon('logout') ?></button></form>
-  </div>
-</nav>
 </header>
 <?php endif; ?>
 <?php if ($u): ?>
