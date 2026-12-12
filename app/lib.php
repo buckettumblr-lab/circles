@@ -379,11 +379,14 @@ function icon(string $name): string
     return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' . $p . '</svg>';
 }
 
-function page_start(string $title, string $active = '', bool $wide = false): void
+// $layout: false = 3 คอลัมน์แบบ X, true = กว้าง (ไม่มีแถบขวา), 'bento' = หน้าแรกแบบเบนโต (แถบเมนูลอยด้านบน)
+function page_start(string $title, string $active = '', bool|string $layout = false): void
 {
     $u = me();
     $f = flash();
     $b = $u ? badges($u) : [];
+    $bento = $layout === 'bento';
+    $wide = $layout === true || $bento;
     $GLOBALS['__wide'] = $wide;
     $nav = [
         ['home', 'หน้าแรก', url('home'), 'home', 0],
@@ -407,12 +410,34 @@ function page_start(string $title, string $active = '', bool $wide = false): voi
 <link rel="manifest" href="<?= e(BASE) ?>manifest.webmanifest">
 <meta name="theme-color" content="#F4F7F6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=5">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=6">
 </head>
-<body class="<?= $u ? 'in' : 'out' ?> pg-<?= e($active !== '' ? $active : 'other') ?>">
-<div class="app<?= $wide ? ' wide' : '' ?>">
-<?php if ($u): ?>
+<body class="<?= $u ? 'in' : 'out' ?> pg-<?= e($active !== '' ? $active : 'other') ?><?= $bento ? ' lay-bento' : '' ?>">
+<div class="app<?= $bento ? ' bento-app' : ($wide ? ' wide' : '') ?>">
+<?php if ($u && $bento): ?>
+<header class="topbar">
+  <a class="tb-brand" href="<?= e(url('home')) ?>" aria-label="CircleS หน้าแรก"><?= logo(30) ?><span>CircleS</span></a>
+  <nav class="tb-nav" aria-label="เมนูหลัก">
+    <?php foreach ($nav as [$key, $label, $href, $ic, $count]): if ($key === 'people' || $key === 'support') continue; ?>
+    <a class="tb-link<?= $active === $key ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $active === $key ? ' aria-current="page"' : '' ?>><span class="ic"><?= icon($ic) ?><?php if ($count): ?><b class="badge"><?= (int)$count > 99 ? '99+' : (int)$count ?></b><?php endif; ?></span><span class="lb"><?= e($label) ?></span></a>
+    <?php endforeach; ?>
+  </nav>
+  <div class="tb-right">
+    <a class="tb-round" href="<?= e(url('people')) ?>" aria-label="ค้นหาคน" title="ค้นหาคน"><?= icon('search') ?></a>
+    <a class="tb-post" href="<?= e(url('home')) ?>#compose" data-open="#compose-dlg" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>โพสต์</span></a>
+    <details class="tb-me">
+      <summary aria-label="บัญชีของฉัน"><?= avatar($u, 36) ?></summary>
+      <div class="tb-menu">
+        <a href="<?= e(profile_url($u['username'])) ?>"><b><?= e($u['display_name']) ?></b><small>@<?= e($u['username']) ?></small></a>
+        <a href="<?= e(url('edit')) ?>">แก้ไขโปรไฟล์</a>
+        <a href="<?= e(url('support')) ?>">แจ้งปัญหา</a>
+        <form method="post" action="<?= e(url('logout')) ?>"><?= csrf_field() ?><button type="submit">ออกจากระบบ</button></form>
+      </div>
+    </details>
+  </div>
+</header>
+<?php elseif ($u): ?>
 <header class="rail-wrap">
 <nav class="rail" aria-label="เมนูหลัก">
   <a class="brand" href="<?= e(url('home')) ?>" aria-label="CircleS หน้าแรก"><?= logo(36) ?></a>
@@ -426,6 +451,8 @@ function page_start(string $title, string $active = '', bool $wide = false): voi
   </div>
 </nav>
 </header>
+<?php endif; ?>
+<?php if ($u): ?>
 <dialog id="compose-dlg" class="dlg" aria-labelledby="compose-dlg-t">
   <div class="dlg-head"><h2 id="compose-dlg-t">สร้างโพสต์</h2><button class="icon-btn" type="button" data-close aria-label="ปิด" title="ปิด (Esc)"><?= icon('x') ?></button></div>
   <?= compose_form($u, 'dlg') ?>
@@ -474,7 +501,7 @@ function page_end(): void
     }
     ?>
 </div>
-<script src="<?= e(BASE) ?>assets/app.js?v=5" defer></script>
+<script src="<?= e(BASE) ?>assets/app.js?v=6" defer></script>
 </body>
 </html><?php
 }
