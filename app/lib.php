@@ -417,7 +417,7 @@ function page_start(string $title, string $active = '', bool|string $layout = fa
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=9">
-<link rel="stylesheet" href="<?= e(BASE) ?>assets/orbit.css?v=2">
+<link rel="stylesheet" href="<?= e(BASE) ?>assets/orbit.css?v=3">
 </head>
 <body class="orbit <?= $u ? 'in' : 'out' ?> pg-<?= e($active !== '' ? $active : 'other') ?> lay-<?= $wide ? 'wide' : 'std' ?>">
 <?php if ($u): ?>
@@ -566,7 +566,7 @@ function page_end(): void
 <?php
     }
     ?>
-<script src="<?= e(BASE) ?>assets/app.js?v=8" defer></script>
+<script src="<?= e(BASE) ?>assets/app.js?v=9" defer></script>
 </body>
 </html><?php
 }

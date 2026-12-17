@@ -214,6 +214,13 @@ case 'unfriend':
     q("DELETE FROM friendships WHERE status = 'accepted' AND ((requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?))", [$uid, $o, $o, $uid]);
     back_to($back, 'เลิกเป็นเพื่อนแล้ว');
 
+case 'pin':
+case 'unpin':
+    $own = q('SELECT id FROM posts WHERE id = ? AND author_id = ? AND deleted_at IS NULL', [$id, $uid])->fetch();
+    if (!$own) back_to($back);
+    q('UPDATE users SET pinned_post_id = ? WHERE id = ?', [$a === 'pin' ? $id : null, $uid]);
+    back_to(profile_url($me['username']), $a === 'pin' ? 'ปักหมุดโพสต์ไว้บนสุดของโปรไฟล์แล้ว' : 'เลิกปักหมุดแล้ว');
+
 default:
     back_to($back);
 }

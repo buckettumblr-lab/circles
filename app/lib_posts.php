@@ -60,6 +60,49 @@ function friend_button(array $u, array $me, bool $small = true): string
     };
 }
 
+// คนใกล้ชิด: ตัวเอง แอดมิน เพื่อน หรือคนที่เจ้าของใส่ไว้ในวง (ใช้กับข้อมูลที่ตั้งให้ "เพื่อน" เห็น)
+function is_close(array $u, array $viewer): bool
+{
+    if ((int)$u['id'] === (int)$viewer['id'] || $viewer['role'] === 'admin') return true;
+    return relation((int)$viewer['id'], (int)$u['id']) === 'friends' || in_their_circles((int)$u['id'], (int)$viewer['id']);
+}
+
+// ข้อมูลเพิ่มเติมช่องนี้แสดงให้ผู้ชมคนนี้ได้ไหม (public / friends / me)
+function field_visible(array $u, string $field, array $viewer): bool
+{
+    if (empty($u[$field])) return false;
+    $vis = $u[$field . '_vis'] ?? 'public';
+    if ((int)$u['id'] === (int)$viewer['id']) return true;
+    if ($vis === 'me') return false;
+    if ($vis === 'friends') return is_close($u, $viewer);
+    return true;
+}
+
+// เพื่อนร่วมของสองคน
+function mutual_friends(int $a, int $b, int $limit = 3): array
+{
+    $fr = "SELECT IF(requester_id = ?, addressee_id, requester_id) AS fid FROM friendships WHERE (requester_id = ? OR addressee_id = ?) AND status = 'accepted'";
+    $rows = q("SELECT u.id, u.username, u.display_name, u.avatar_path FROM users u
+               WHERE u.status = 'active' AND u.id IN ($fr) AND u.id IN ($fr) ORDER BY u.display_name", [$a, $a, $a, $b, $b, $b])->fetchAll();
+    return ['n' => count($rows), 'list' => array_slice($rows, 0, $limit)];
+}
+
+const COVER_THEMES = [
+    'nebula' => ['เนบิวลา', 'radial-gradient(circle at 20% 30%,rgba(45,212,191,.45),transparent 55%),radial-gradient(circle at 80% 20%,rgba(168,85,247,.5),transparent 55%),linear-gradient(135deg,#0b1328,#160f2e)'],
+    'aurora' => ['แสงเหนือ', 'radial-gradient(ellipse at 30% 100%,rgba(52,211,153,.55),transparent 60%),radial-gradient(ellipse at 70% 0%,rgba(56,189,248,.45),transparent 60%),linear-gradient(160deg,#03131a,#062a2a)'],
+    'sunset' => ['ดาวแดง', 'radial-gradient(circle at 75% 35%,rgba(251,146,60,.55),transparent 50%),radial-gradient(circle at 20% 80%,rgba(244,63,94,.45),transparent 55%),linear-gradient(135deg,#1a0b16,#2a0f1a)'],
+    'ocean'  => ['ห้วงน้ำเงิน', 'radial-gradient(circle at 30% 30%,rgba(59,130,246,.5),transparent 55%),radial-gradient(circle at 80% 70%,rgba(45,212,191,.35),transparent 55%),linear-gradient(135deg,#050d24,#0a1a3a)'],
+    'violet' => ['กาแล็กซีม่วง', 'radial-gradient(circle at 60% 40%,rgba(168,85,247,.6),transparent 55%),radial-gradient(circle at 15% 85%,rgba(236,72,153,.35),transparent 55%),linear-gradient(135deg,#0e0820,#1d0b33)'],
+    'gold'   => ['ดาวทอง', 'radial-gradient(circle at 70% 30%,rgba(251,191,36,.5),transparent 50%),radial-gradient(circle at 25% 75%,rgba(45,212,191,.3),transparent 55%),linear-gradient(135deg,#120f05,#1f1a08)'],
+];
+
+function cover_style(array $u): string
+{
+    if (!empty($u['cover_path'])) return 'background-image:url(' . e(BASE . $u['cover_path']) . ');background-size:cover;background-position:center';
+    $t = COVER_THEMES[$u['cover_theme'] ?? ''] ?? COVER_THEMES['nebula'];
+    return 'background:' . $t[1];
+}
+
 function lock_icon(): string
 {
     return '<svg class="lock" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-label="บัญชีส่วนตัว" role="img"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -173,6 +216,13 @@ function post_icon(string $name): string
         'globe'   => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
         'ring'    => '<circle cx="12" cy="12" r="8"/>',
         'image'   => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 8"/>',
+        'pin'     => '<path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/>',
+        'link'    => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+        'work'    => '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/>',
+        'place'   => '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+        'qr'      => '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
+        'copy'    => '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+        'camera'  => '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     ][$name] ?? '';
     return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $p . '</svg>';
 }
@@ -187,6 +237,11 @@ function render_post(array $p, array $me, bool $full = false): string
     $h .= '<div class="post-main"><div class="post-top"><a class="post-name" href="' . e(profile_url($p['username'])) . '"><b>' . e($p['display_name']) . '</b> <span>@' . e($p['username']) . '</span></a>';
     $h .= '<span class="post-meta"><a href="' . e($link) . '" title="' . e(thai_date($p['created_at'])) . '">' . e(ago($p['created_at'])) . '</a> · '
         . '<span class="aud">' . post_icon($p['visibility'] === 'public' ? 'globe' : 'ring') . e(audience_label($p, (int)$me['id'])) . '</span></span>';
+    if (!empty($p['_pinned'])) $h .= '<span class="pin-tag">' . post_icon('pin') . 'ปักหมุด</span>';
+    if ($mine && !empty($p['_canpin'])) {
+        $pinned = !empty($p['_pinned']);
+        $h .= act_form($pinned ? 'unpin' : 'pin', ['id' => $p['id']], '<button class="icon-btn pin-btn' . ($pinned ? ' on' : '') . '" type="submit" title="' . ($pinned ? 'เลิกปักหมุด' : 'ปักหมุดไว้บนสุดของโปรไฟล์') . '" aria-label="' . ($pinned ? 'เลิกปักหมุด' : 'ปักหมุด') . '">' . post_icon('pin') . '</button>', 'post-pin');
+    }
     if ($canDel) {
         $h .= act_form('post_delete', ['id' => $p['id']], '<button class="icon-btn" type="submit" title="ลบโพสต์" aria-label="ลบโพสต์">' . post_icon('trash') . '</button>', 'post-del', 'data-confirm="ลบโพสต์นี้?"');
     }
