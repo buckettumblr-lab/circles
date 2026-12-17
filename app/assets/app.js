@@ -188,3 +188,62 @@
     btn.disabled = false;
   });
 }
+
+{
+  // ธีม Orbit: ดาวเคลื่อนเข้าหาจอช้า ๆ เหมือนกำลังเดินทางในอวกาศ
+  // ปิดเองเมื่อผู้ใช้ตั้งค่าลดการเคลื่อนไหว และหยุดเมื่อสลับไปแท็บอื่น
+  const body = document.body;
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (body.classList.contains('orbit') && !still.matches) {
+    const cv = document.createElement('canvas');
+    cv.id = 'o-stars';
+    cv.setAttribute('aria-hidden', 'true');
+    body.prepend(cv);
+    body.classList.add('has-stars');
+    const ctx = cv.getContext('2d');
+    const tints = ['255,255,255', '255,255,255', '255,255,255', '204,251,241', '45,212,191', '196,181,253'];
+    let w = 0, h = 0, dpr = 1, stars = [];
+    const make = (z) => ({ x: (Math.random() * 2 - 1), y: (Math.random() * 2 - 1), z: z ?? Math.random(), c: tints[(Math.random() * tints.length) | 0] });
+    const resize = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth; h = window.innerHeight;
+      cv.width = w * dpr; cv.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const n = Math.round(Math.min(320, (w * h) / 4500));
+      while (stars.length < n) stars.push(make());
+      stars.length = n;
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    const SPEED = 0.000035; // ยิ่งน้อยยิ่งช้า: ดาวหนึ่งดวงใช้ราว 28 วินาทีจากไกลสุดถึงขอบจอ
+    let last = performance.now(), raf = 0;
+    const frame = (now) => {
+      const dt = Math.min(now - last, 50);
+      last = now;
+      ctx.clearRect(0, 0, w, h);
+      const cx = w / 2, cy = h / 2, f = Math.max(w, h) * 0.5;
+      for (const s of stars) {
+        const pz = s.z;
+        s.z -= dt * SPEED;
+        if (s.z <= 0.02) { Object.assign(s, make(1)); continue; }
+        const x = cx + (s.x / s.z) * f, y = cy + (s.y / s.z) * f;
+        if (x < -20 || x > w + 20 || y < -20 || y > h + 20) { Object.assign(s, make(1)); continue; }
+        const px = cx + (s.x / pz) * f, py = cy + (s.y / pz) * f;
+        const near = 1 - s.z;
+        const a = Math.min(1, 0.28 + near * 0.8);
+        const r = 0.5 + near * 1.7;
+        ctx.strokeStyle = 'rgba(' + s.c + ',' + (a * 0.5).toFixed(3) + ')';
+        ctx.lineWidth = r;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke();
+        ctx.fillStyle = 'rgba(' + s.c + ',' + a.toFixed(3) + ')';
+        ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    const start = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+    const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
+    still.addEventListener('change', (e) => { if (e.matches) { stop(); cv.remove(); body.classList.remove('has-stars'); } });
+    start();
+  }
+}

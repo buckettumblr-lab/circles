@@ -299,3 +299,7 @@ body.orbit::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:no
   .o-mhead{top:8px}
 }
 @media (prefers-reduced-motion:reduce){.pulse::after{animation:none}.o-launch:hover,.orbit .btn.primary:hover{transform:none}}
+
+/* ดาวเคลื่อนไหว (สร้างด้วย JS) แทนจุดดาวนิ่ง */
+#o-stars{position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none}
+body.has-stars::after{display:none}
