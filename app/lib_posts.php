@@ -209,34 +209,43 @@ function render_post(array $p, array $me, bool $full = false): string
     return $h;
 }
 
+// กล่องโพสต์: ช่องข้อความ + "ระยะการมองเห็น" 3 ขั้น (เฉพาะฉัน / วงที่เลือก / สาธารณะ) + รูป
 function compose_form(array $me, string $idPrefix = 'c'): string
 {
     $circles = my_circles((int)$me['id']);
+    $start = $circles ? 'circles' : 'public';
+    $steps = [
+        ['me', 1, 'เฉพาะฉัน', 'เก็บไว้ดูคนเดียว (และคนที่แท็ก)'],
+        ['circles', 2, 'วงที่เลือก', 'เห็นเฉพาะคนในวงที่ติ๊ก'],
+        ['public', 3, 'สาธารณะ', 'ทุกคนในระบบเห็นได้'],
+    ];
+    $id = fn(string $k) => $idPrefix . '-' . $k;
     $h = '<form class="compose" method="post" action="' . e(url('act')) . '" enctype="multipart/form-data">' . csrf_field()
         . '<input type="hidden" name="a" value="post_create"><input type="hidden" name="back" value="' . e($_SERVER['REQUEST_URI'] ?? BASE) . '">'
-        . '<div class="compose-row">' . avatar($me, 44)
-        . '<div class="compose-main"><label class="sr" for="' . $idPrefix . '-body">ข้อความโพสต์</label>'
-        . '<textarea id="' . $idPrefix . '-body" name="body" rows="3" maxlength="5000" placeholder="มีอะไรอยากเล่าให้วงฟัง? พิมพ์ @ชื่อผู้ใช้ เพื่อแท็กเพื่อน"></textarea>'
+        . '<label class="sr" for="' . $id('body') . '">ข้อความโพสต์</label>'
+        . '<textarea id="' . $id('body') . '" name="body" rows="3" maxlength="5000" class="composer-textarea" placeholder="ส่งความคิดของคุณเข้าวง… พิมพ์ @ชื่อผู้ใช้ เพื่อแท็กเพื่อน"></textarea>'
         . '<div class="thumbs" data-thumbs></div>'
-        . '<fieldset class="aud-pick"><legend>ใครเห็นโพสต์นี้</legend>'
-        . '<label class="pill"><input type="radio" name="visibility" value="public" data-aud="public">' . post_icon('globe') . '<span>สาธารณะ</span></label>';
+        . '<fieldset class="o-range" data-range>'
+        . '<div class="o-range-top"><legend>ระยะการมองเห็น</legend><span class="mono o-range-badge" data-range-label></span></div>'
+        . '<input type="range" class="o-slider" min="1" max="3" step="1" value="' . ($start === 'circles' ? 2 : 3) . '" data-range-input aria-label="ระยะการมองเห็น" tabindex="-1">'
+        . '<div class="o-steps">';
+    foreach ($steps as [$val, $n, $label, $desc]) {
+        $h .= '<label class="o-step"><input type="radio" name="visibility" value="' . $val . '" data-step="' . $n . '" data-desc="' . e($desc) . '"' . ($val === $start ? ' checked' : '') . '><span>' . e($label) . '</span></label>';
+    }
+    $h .= '</div><div class="o-circles" data-range-circles>';
     if ($circles) {
         foreach ($circles as $i => $c) {
-            $h .= '<label class="pill"><input type="checkbox" name="circles[]" value="' . (int)$c['id'] . '" data-aud="circle"' . ($i === 0 ? ' checked' : '') . '>'
+            $h .= '<label class="pill"><input type="checkbox" name="circles[]" value="' . (int)$c['id'] . '"' . ($i === 0 ? ' checked' : '') . '>'
                 . '<i class="cdot" style="background:' . e($c['color']) . '"></i><span>' . e($c['name']) . '</span></label>';
         }
     } else {
-        $h .= '<span class="muted small">ยังไม่มีวง <a href="' . e(url('circles')) . '">สร้างวงแรก</a> เพื่อเลือกคนเห็น</span>';
+        $h .= '<span class="muted small">ยังไม่มีวง <a href="' . e(url('circles')) . '">สร้างวงแรก</a></span>';
     }
-    $h .= '<input type="radio" name="visibility" value="circles" data-aud="circles" class="sr"' . ($circles ? ' checked' : '') . ' tabindex="-1" aria-hidden="true">';
-    $h .= '</fieldset>'
-        . '<div class="compose-bar"><label class="icon-btn file-btn" title="เพิ่มรูป (สูงสุด ' . POST_MAX_IMAGES . ' รูป)">' . post_icon('image')
-        . '<input type="file" name="images[]" accept="image/jpeg,image/png,image/webp" multiple data-thumbs-for><span class="sr">เพิ่มรูป</span></label>'
-        . '<span class="aud-hint muted small" data-aud-hint></span>'
-        . '<button class="btn primary" type="submit">โพสต์</button></div>'
-        . '</div></div></form>';
-    // ไม่มีวง: ค่าเริ่มต้นเป็นสาธารณะ
-    if (!$circles) $h = str_replace('value="public" data-aud="public">', 'value="public" data-aud="public" checked>', $h);
+    $h .= '</div></fieldset>'
+        . '<div class="compose-bar"><label class="filter-chip file-btn">' . post_icon('image') . '<span>แนบรูป (สูงสุด ' . POST_MAX_IMAGES . ')</span>'
+        . '<input type="file" name="images[]" accept="image/jpeg,image/png,image/webp" multiple data-thumbs-for></label>'
+        . '<button class="btn primary launch" type="submit"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 12l16-8-6 16-2-6z"/></svg> โพสต์</button></div>'
+        . '</form>';
     return $h;
 }
 

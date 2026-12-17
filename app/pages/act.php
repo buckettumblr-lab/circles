@@ -43,7 +43,7 @@ case 'post_create':
 
     $public = post('visibility') === 'public';
     $circleIds = [];
-    if (!$public) {
+    if (!$public && post('visibility') !== 'me') {
         foreach ((array)($_POST['circles'] ?? []) as $c) {
             if (own_circle((int)$c, $uid)) $circleIds[] = (int)$c;
         }

@@ -377,19 +377,19 @@ function icon(string $name): string
         'search'  => '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
         'users'   => '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
         'x'       => '<path d="M6 6l12 12M18 6 6 18"/>',
+        'plus'    => '<path d="M12 5v14M5 12h14"/>',
     ][$name] ?? '';
     return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' . $p . '</svg>';
 }
 
-// ทุกหน้าใช้แถบเมนูลอยด้านบน
-// $layout: false = เนื้อหา + แถบขวา, true = กว้างเต็ม (ไม่มีแถบขวา), 'bento' = หน้าแรกแบบการ์ดเบนโต
+// ทุกหน้าใช้โครงแบบ Orbit: เมนูซ้าย | เนื้อหา | แถบขวา (สัญญาณ + แนะนำให้รู้จัก)
+// $layout: false = มีแถบขวา, true = กว้างเต็ม (ไม่มีแถบขวา) ใช้กับหน้าข้อความและหลังบ้าน
 function page_start(string $title, string $active = '', bool|string $layout = false): void
 {
     $u = me();
     $f = flash();
     $b = $u ? badges($u) : [];
-    $bento = $layout === 'bento';
-    $wide = $layout === true || $bento;
+    $wide = $layout === true;
     $GLOBALS['__wide'] = $wide;
     $nav = [
         ['home', 'หน้าแรก', url('home'), 'home', 0],
@@ -402,54 +402,80 @@ function page_start(string $title, string $active = '', bool|string $layout = fa
         ['support', 'แจ้งปัญหา', url('support'), 'help', $b['support'] ?? 0],
     ];
     if ($u && $u['role'] === 'admin') $nav[] = ['admin', 'หลังบ้าน', url('admin'), 'shield', $b['admin'] ?? 0];
+    $badge = fn(int $n) => $n ? '<b class="badge">' . ($n > 99 ? '99+' : $n) . '</b>' : '';
     ?><!DOCTYPE html>
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title><?= e($title) ?> · CircleS</title>
 <link rel="icon" href="<?= e(BASE) ?>assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="<?= e(BASE) ?>assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="<?= e(BASE) ?>assets/apple-touch-icon.png">
 <link rel="manifest" href="<?= e(BASE) ?>manifest.webmanifest">
-<meta name="theme-color" content="#F4F7F6">
+<meta name="theme-color" content="#05070e">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&family=Sora:wght@600;700&display=swap">
-<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=9">
+<link rel="stylesheet" href="<?= e(BASE) ?>assets/orbit.css?v=2">
 </head>
-<body class="<?= $u ? 'in' : 'out' ?> pg-<?= e($active !== '' ? $active : 'other') ?> lay-<?= $bento ? 'bento' : ($wide ? 'wide' : 'std') ?>">
-<div class="app<?= $u ? ' bento-app' : '' ?>">
+<body class="orbit <?= $u ? 'in' : 'out' ?> pg-<?= e($active !== '' ? $active : 'other') ?> lay-<?= $wide ? 'wide' : 'std' ?>">
 <?php if ($u): ?>
-<header class="topbar">
-  <a class="tb-brand" href="<?= e(url('home')) ?>" aria-label="CircleS หน้าแรก"><?= logo(30) ?><span>CircleS</span></a>
-  <nav class="tb-nav" aria-label="เมนูหลัก">
-    <?php foreach ($nav as [$key, $label, $href, $ic, $count]): if ($key === 'people' || $key === 'support') continue; ?>
-    <a class="tb-link<?= $active === $key ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $active === $key ? ' aria-current="page"' : '' ?>><span class="ic"><?= icon($ic) ?><?php if ($count): ?><b class="badge"><?= (int)$count > 99 ? '99+' : (int)$count ?></b><?php endif; ?></span><span class="lb"><?= e($label) ?></span></a>
-    <?php endforeach; ?>
-  </nav>
-  <div class="tb-right">
-    <a class="tb-round<?= $active === 'people' ? ' on' : '' ?>" href="<?= e(url('people')) ?>" aria-label="ค้นหาคน" title="ค้นหาคน"><?= icon('search') ?></a>
-    <a class="tb-post" href="<?= e(url('home')) ?>#compose" data-open="#compose-dlg" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>โพสต์</span></a>
-    <details class="tb-me">
-      <summary aria-label="บัญชีของฉัน"><?= avatar($u, 36) ?></summary>
-      <div class="tb-menu">
-        <a href="<?= e(profile_url($u['username'])) ?>"><b><?= e($u['display_name']) ?></b><small>@<?= e($u['username']) ?></small></a>
-        <a href="<?= e(url('edit')) ?>">แก้ไขโปรไฟล์</a>
-        <a href="<?= e(url('support')) ?>">แจ้งปัญหา</a>
-        <form method="post" action="<?= e(url('logout')) ?>"><?= csrf_field() ?><button type="submit">ออกจากระบบ</button></form>
-      </div>
-    </details>
+<div class="o-shell<?= $wide ? ' wide' : '' ?>">
+<aside class="o-left" aria-label="เมนูหลัก">
+  <div class="glass o-navbox">
+    <a class="o-brand" href="<?= e(url('home')) ?>" aria-label="CircleS หน้าแรก"><span class="o-logo"><?= logo(34) ?></span><span><span class="o-word">CircleS</span><span class="o-tag">วงของคุณ · ออนไลน์</span></span></a>
+    <nav class="o-nav">
+      <?php foreach ($nav as [$key, $label, $href, $ic, $count]): ?>
+      <a class="o-nav-btn<?= $active === $key ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $active === $key ? ' aria-current="page"' : '' ?>><span class="ic"><?= icon($ic) ?></span><span class="lb"><?= e($label) ?></span><?= $badge((int)$count) ?></a>
+      <?php endforeach; ?>
+    </nav>
+    <a class="o-launch" href="<?= e(url('home')) ?>#compose" data-open="#compose-dlg" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 12l16-8-6 16-2-6z"/></svg><span>โพสต์</span></a>
   </div>
-</header>
+  <?php
+    $myPosts = (int)q('SELECT COUNT(*) FROM posts WHERE author_id = ? AND deleted_at IS NULL', [$u['id']])->fetchColumn();
+    $myCircles = (int)q('SELECT COUNT(*) FROM circles WHERE owner_id = ?', [$u['id']])->fetchColumn();
+    $myFriends = (int)q("SELECT COUNT(*) FROM friendships WHERE (requester_id = ? OR addressee_id = ?) AND status = 'accepted'", [$u['id'], $u['id']])->fetchColumn();
+  ?>
+  <div class="glass o-me">
+    <a class="o-me-who" href="<?= e(profile_url($u['username'])) ?>"><?= avatar($u, 42) ?><span><b><?= e($u['display_name']) ?></b><small>@<?= e($u['username']) ?></small></span></a>
+    <div class="o-stats">
+      <span><b><?= $myPosts ?></b><small>โพสต์</small></span>
+      <span><b><?= $myCircles ?></b><small>วง</small></span>
+      <span><b class="hl"><?= $myFriends ?></b><small>เพื่อน</small></span>
+    </div>
+    <div class="o-me-links">
+      <a href="<?= e(url('edit')) ?>">ตั้งค่า</a>
+      <form method="post" action="<?= e(url('logout')) ?>"><?= csrf_field() ?><button type="submit">ออกจากระบบ</button></form>
+    </div>
+  </div>
+</aside>
+<main class="main o-center">
+  <header class="glass o-mhead">
+    <a class="o-brand" href="<?= e(url('home')) ?>" aria-label="CircleS หน้าแรก"><span class="o-logo"><?= logo(30) ?></span><span><span class="o-word">CircleS</span><span class="o-tag">วงของคุณ</span></span></a>
+    <div class="o-mhead-r">
+      <a class="o-round" href="<?= e(url('people')) ?>" aria-label="ค้นหาคน"><?= icon('search') ?></a>
+      <details class="o-mmenu">
+        <summary aria-label="เมนูบัญชี"><?= avatar($u, 34) ?></summary>
+        <div class="o-menu">
+          <a href="<?= e(profile_url($u['username'])) ?>"><b><?= e($u['display_name']) ?></b><small>@<?= e($u['username']) ?></small></a>
+          <a href="<?= e(url('friends')) ?>">เพื่อน<?= $badge((int)($b['friends'] ?? 0)) ?></a>
+          <a href="<?= e(url('circles')) ?>">วงของฉัน</a>
+          <a href="<?= e(url('edit')) ?>">ตั้งค่า</a>
+          <a href="<?= e(url('support')) ?>">แจ้งปัญหา<?= $badge((int)($b['support'] ?? 0)) ?></a>
+          <?php if ($u['role'] === 'admin'): ?><a href="<?= e(url('admin')) ?>">หลังบ้าน<?= $badge((int)($b['admin'] ?? 0)) ?></a><?php endif; ?>
+          <form method="post" action="<?= e(url('logout')) ?>"><?= csrf_field() ?><button type="submit">ออกจากระบบ</button></form>
+        </div>
+      </details>
+    </div>
+  </header>
+<?php else: ?>
+<div class="o-shell out">
+<main class="main o-center">
 <?php endif; ?>
-<?php if ($u): ?>
-<dialog id="compose-dlg" class="dlg" aria-labelledby="compose-dlg-t">
-  <div class="dlg-head"><h2 id="compose-dlg-t">สร้างโพสต์</h2><button class="icon-btn" type="button" data-close aria-label="ปิด" title="ปิด (Esc)"><?= icon('x') ?></button></div>
-  <?= compose_form($u, 'dlg') ?>
-</dialog>
-<?php endif; ?>
-<main class="main">
 <?php if ($f): ?><div class="flash <?= e($f[0]) ?>" role="status"><?= nl2br(e($f[1])) ?></div><?php endif;
+    $GLOBALS['__nav'] = $nav;
+    $GLOBALS['__active'] = $active;
 }
 
 function page_end(): void
@@ -457,41 +483,90 @@ function page_end(): void
     $u = me();
     echo '</main>';
     if ($u && empty($GLOBALS['__wide'])) {
-        $sugg = q("SELECT id, username, display_name, avatar_path FROM users WHERE status = 'active' AND id <> ? ORDER BY last_login_at IS NULL, last_login_at DESC LIMIT 5", [$u['id']])->fetchAll();
-        $openT = $u['role'] === 'admin' ? q("SELECT COUNT(*) FROM tickets WHERE status = 'open'")->fetchColumn() : 0;
+        $uid = (int)$u['id'];
+        $signals = q('SELECT n.type, n.created_at, n.post_id, n.read_at, a.display_name FROM notifications n JOIN users a ON a.id = n.actor_id WHERE n.user_id = ? ORDER BY n.id DESC LIMIT 4', [$uid])->fetchAll();
+        $sigText = ['like' => 'ถูกใจโพสต์ของคุณ', 'comment' => 'แสดงความเห็นในโพสต์ของคุณ', 'tag' => 'แท็กคุณในโพสต์', 'event' => 'ชวนคุณไปนัด', 'friend_request' => 'ขอเป็นเพื่อนกับคุณ', 'friend_accept' => 'ตอบรับเป็นเพื่อนแล้ว'];
+        $sigIcon = ['like' => 'heart', 'comment' => 'comment', 'tag' => 'ring', 'event' => 'ring', 'friend_request' => 'ring', 'friend_accept' => 'ring'];
+        $sugg = suggest_people($uid, 4);
+        $circles = my_circles($uid);
+        $openT = $u['role'] === 'admin' ? (int)q("SELECT COUNT(*) FROM tickets WHERE status = 'open'")->fetchColumn() : 0;
         ?>
-<aside class="side" aria-label="แถบข้าง">
-  <form method="get" action="<?= e(url('people')) ?>" class="side-search" role="search">
+<aside class="o-right side" aria-label="สัญญาณและคำแนะนำ">
+  <form method="get" action="<?= e(url('people')) ?>" class="glass o-search" role="search">
     <?php if (!pretty_urls()): ?><input type="hidden" name="p" value="people"><?php endif; ?>
     <label for="side-q" class="sr">ค้นหาคน</label>
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-    <input id="side-q" name="q" placeholder="ค้นหาคน">
+    <input id="side-q" name="q" placeholder="ค้นหาคน หรือ @ชื่อผู้ใช้">
   </form>
-  <?php if ($u['role'] === 'admin'): ?>
-  <section class="widget">
-    <h2>หลังบ้าน</h2>
-    <a class="w-row" href="<?= e(url('admin_tickets', ['s' => 'open'])) ?>"><span><b><?= (int)$openT ?> เรื่อง</b><small>รอแอดมินตอบ</small></span><span class="w-go">เปิดดู</span></a>
-    <a class="w-row" href="<?= e(url('admin')) ?>"><span><b>จัดการผู้ใช้</b><small>บทบาท ระงับ รีเซ็ตรหัสผ่าน</small></span><span class="w-go">เปิดดู</span></a>
+
+  <section class="glass o-panel">
+    <div class="o-panel-h"><span class="pulse" aria-hidden="true"></span><h2>สัญญาณ</h2><a class="o-mono-tag" href="<?= e(url('notifications')) ?>">ดูทั้งหมด</a></div>
+    <?php if (!$signals): ?><p class="muted small">ยังไม่มีความเคลื่อนไหว</p><?php endif; ?>
+    <?php foreach ($signals as $sg): ?>
+    <a class="o-signal<?= $sg['read_at'] ? '' : ' new' ?>" href="<?= e($sg['type'] === 'friend_request' ? url('friends') : ($sg['post_id'] ? post_url((int)$sg['post_id']) : url('notifications'))) ?>">
+      <span class="o-sig-ic t-<?= e($sg['type']) ?>"><?= post_icon($sigIcon[$sg['type']] ?? 'ring') ?></span>
+      <span><span class="o-sig-t"><b><?= e($sg['display_name']) ?></b> <?= e($sigText[$sg['type']] ?? '') ?></span><small class="mono"><?= e(ago($sg['created_at'])) ?></small></span>
+    </a>
+    <?php endforeach; ?>
   </section>
-  <?php endif; ?>
-  <section class="widget">
-    <h2>คนในระบบ</h2>
-    <?php if (!$sugg): ?><p class="muted w-pad">ยังไม่มีผู้ใช้คนอื่น</p><?php endif; ?>
+
+  <?php if ($sugg): ?>
+  <section class="glass o-panel">
+    <div class="o-panel-h"><span class="o-compass" aria-hidden="true">✦</span><h2>แนะนำให้รู้จัก</h2><span class="o-mono-tag dim">แนะนำ</span></div>
     <?php foreach ($sugg as $s): ?>
-    <div class="w-row">
-      <a class="who" href="<?= e(profile_url($s['username'])) ?>"><?= avatar($s, 40) ?><span><b><?= e($s['display_name']) ?></b><small>@<?= e($s['username']) ?></small></span></a>
-      <a class="btn small dark" href="<?= e(url('messages', ['with' => $s['username']])) ?>">ทักทาย</a>
+    <div class="o-sugg">
+      <a class="who" href="<?= e(profile_url($s['username'])) ?>"><?= avatar($s, 38) ?><span><b><?= e($s['display_name']) ?><?= $s['is_private'] ? ' ' . lock_icon() : '' ?></b><small class="mono"><?= (int)$s['mutual'] ? 'รู้จักร่วม ' . (int)$s['mutual'] . ' คน' : '@' . e($s['username']) ?></small></span></a>
+      <?php if ($s['is_private']): ?>
+        <?= friend_button($s, $u) ?>
+      <?php elseif ($circles): ?>
+        <?= act_form('member_add', ['user' => $s['id'], 'circle' => $circles[0]['id']], '<button class="o-sync" type="submit" title="ใส่ในวง ' . e($circles[0]['name']) . '">+ ใส่วง</button>', 'inline-form') ?>
+      <?php else: ?>
+        <a class="o-sync" href="<?= e(url('circles')) ?>">สร้างวง</a>
+      <?php endif; ?>
     </div>
     <?php endforeach; ?>
-    <a class="w-more" href="<?= e(url('people')) ?>">ดูทั้งหมด</a>
+    <a class="o-mono-tag more" href="<?= e(url('people')) ?>">ค้นหาคนทั้งหมด →</a>
   </section>
-  <p class="side-foot">CircleS · ต้นแบบ · <a href="<?= e(url('support')) ?>">แจ้งปัญหา</a></p>
+  <?php endif; ?>
+
+  <?php if ($u['role'] === 'admin'): ?>
+  <section class="glass o-panel">
+    <div class="o-panel-h"><h2>หลังบ้าน</h2></div>
+    <a class="o-signal" href="<?= e(url('admin_tickets', ['s' => 'open'])) ?>"><span class="o-sig-ic"><?= icon('help') ?></span><span><span class="o-sig-t"><b><?= $openT ?> เรื่อง</b> รอแอดมินตอบ</span></span></a>
+    <a class="o-signal" href="<?= e(url('admin')) ?>"><span class="o-sig-ic"><?= icon('shield') ?></span><span><span class="o-sig-t"><b>จัดการผู้ใช้</b></span><small>บทบาท ระงับ รีเซ็ตรหัสผ่าน</small></span></a>
+  </section>
+  <?php endif; ?>
+  <p class="side-foot">CircleS · <a href="<?= e(url('support')) ?>">แจ้งปัญหา</a></p>
 </aside>
 <?php
     }
+    echo '</div>';
+    if ($u) {
+        $b = badges($u);
+        $active = $GLOBALS['__active'] ?? '';
+        $items = [
+            ['home', 'หน้าแรก', url('home'), 'home', 0],
+            ['notifications', 'สัญญาณ', url('notifications'), 'bell', $b['notifications'] + $b['friends']],
+            ['post', 'โพสต์', url('home') . '#compose', 'plus', 0],
+            ['messages', 'ข้อความ', url('messages'), 'chat', $b['messages']],
+            ['profile', 'ฉัน', profile_url($u['username']), 'user', 0],
+        ];
+        echo '<nav class="o-bottom" aria-label="เมนูด้านล่าง">';
+        foreach ($items as [$k, $l, $h, $ic, $n]) {
+            $isPost = $k === 'post';
+            echo '<a class="o-bottom-btn' . ($active === $k ? ' on' : '') . ($isPost ? ' post' : '') . '" href="' . e($h) . '"' . ($isPost ? ' data-open="#compose-dlg" aria-haspopup="dialog"' : '') . ($active === $k ? ' aria-current="page"' : '') . '>'
+                . '<span class="ic">' . icon($ic) . ($n ? '<b class="badge">' . ($n > 99 ? '99+' : (int)$n) . '</b>' : '') . '</span><span>' . e($l) . '</span></a>';
+        }
+        echo '</nav>';
+        ?>
+<dialog id="compose-dlg" class="dlg glass" aria-labelledby="compose-dlg-t">
+  <div class="dlg-head"><h2 id="compose-dlg-t">โพสต์ใหม่</h2><button class="icon-btn" type="button" data-close aria-label="ปิด" title="ปิด (Esc)"><?= icon('x') ?></button></div>
+  <?= compose_form($u, 'dlg') ?>
+</dialog>
+<?php
+    }
     ?>
-</div>
-<script src="<?= e(BASE) ?>assets/app.js?v=6" defer></script>
+<script src="<?= e(BASE) ?>assets/app.js?v=8" defer></script>
 </body>
 </html><?php
 }
