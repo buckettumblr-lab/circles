@@ -120,19 +120,39 @@
     if (f && !confirm(f.dataset.confirm)) e.preventDefault();
   }, true);
 
-  // เลือกคนเห็นโพสต์: สาธารณะ กับ วง เลือกได้อย่างใดอย่างหนึ่ง
+  // ระยะการมองเห็น: แถบเลื่อน 3 ขั้น ผูกกับปุ่มเลือก (เฉพาะฉัน / วงที่เลือก / สาธารณะ)
   document.querySelectorAll('form.compose').forEach((f) => {
-    const pub = f.querySelector('[data-aud=public]');
-    const circ = f.querySelector('[data-aud=circles]');
-    const boxes = [...f.querySelectorAll('[data-aud=circle]')];
-    const hint = f.querySelector('[data-aud-hint]');
+    const range = f.querySelector('[data-range-input]');
+    const radios = [...f.querySelectorAll('input[name=visibility]')];
+    const label = f.querySelector('[data-range-label]');
+    const circBox = f.querySelector('[data-range-circles]');
+    const boxes = [...f.querySelectorAll('input[name="circles[]"]')];
     const sync = () => {
-      const n = boxes.filter((b) => b.checked).length;
-      if (hint) hint.textContent = pub && pub.checked ? 'ทุกคนเห็น' : (n ? 'เห็นเฉพาะ ' + n + ' วงที่เลือก' : 'เห็นเฉพาะคุณ (และคนที่แท็ก)');
+      const r = radios.find((x) => x.checked) || radios[0];
+      if (!r) return;
+      const step = r.dataset.step;
+      if (range) {
+        range.value = step;
+        range.style.setProperty('--p', ((step - 1) / 2 * 100) + '%');
+      }
+      f.dataset.step = step;
+      if (circBox) circBox.hidden = step !== '2';
+      let desc = r.dataset.desc;
+      if (step === '2') {
+        const n = boxes.filter((b) => b.checked).length;
+        desc = n ? 'เห็นเฉพาะ ' + n + ' วงที่เลือก' : 'ยังไม่ได้เลือกวง: เห็นเฉพาะคุณ';
+      }
+      if (label) label.textContent = r.parentElement.textContent.trim() + ' · ' + desc;
     };
-    if (pub) pub.addEventListener('change', () => { if (pub.checked) boxes.forEach((b) => { b.checked = false; }); sync(); });
-    boxes.forEach((b) => b.addEventListener('change', () => { if (pub) pub.checked = false; if (circ) circ.checked = true; sync(); }));
+    if (range) range.addEventListener('input', () => { const r = radios.find((x) => x.dataset.step === range.value); if (r) r.checked = true; sync(); });
+    radios.forEach((r) => r.addEventListener('change', sync));
+    boxes.forEach((b) => b.addEventListener('change', sync));
     sync();
+
+    // นับตัวอักษร
+    const ta0 = f.querySelector('textarea');
+    const counter = ta0 && document.querySelector('[data-count-for="' + ta0.id + '"]');
+    if (counter) ta0.addEventListener('input', () => { counter.textContent = ta0.value.length + ' / 5000'; });
 
     // ตัวอย่างรูปก่อนโพสต์
     const inp = f.querySelector('[data-thumbs-for]');
