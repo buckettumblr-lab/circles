@@ -11,15 +11,22 @@ if (is_post()) {
     if ($action === 'profile') {
         $name = post('display_name');
         $bio = post('bio');
-        $email = post('email');
+        $email = strtolower(post('email'));
         if (mb_strlen($name) < 1 || mb_strlen($name) > 60) $err[] = 'ชื่อที่แสดงต้องมี 1–60 ตัวอักษร';
         if (mb_strlen($bio) > 300) $err[] = 'คำแนะนำตัวยาวได้ไม่เกิน 300 ตัวอักษร';
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $err[] = 'รูปแบบอีเมลไม่ถูกต้อง';
         if (!$err && $email !== '' && q('SELECT 1 FROM users WHERE email = ? AND id <> ?', [$email, $me['id']])->fetch()) $err[] = 'อีเมลนี้มีบัญชีอื่นใช้แล้ว';
         if (!$err) {
             $private = isset($_POST['is_private']) ? 1 : 0;
-            q('UPDATE users SET display_name = ?, bio = ?, email = ?, is_private = ? WHERE id = ?', [$name, $bio !== '' ? $bio : null, $email !== '' ? $email : null, $private, $me['id']]);
-            flash('บันทึกโปรไฟล์แล้ว');
+            q('UPDATE users SET display_name = ?, bio = ?, is_private = ? WHERE id = ?', [$name, $bio !== '' ? $bio : null, $private, $me['id']]);
+            // เปลี่ยนอีเมล: ยังใช้อีเมลเดิมจนกว่าจะกดลิงก์ยืนยันในอีเมลใหม่
+            $msg = 'บันทึกโปรไฟล์แล้ว';
+            if ($email !== '' && strcasecmp($email, (string)$me['email']) !== 0) {
+                q('UPDATE users SET pending_email = ? WHERE id = ?', [$email, $me['id']]);
+                [$ok, $m] = send_verify_link($me, $email, 'change');
+                $msg .= $ok ? ' · ส่งลิงก์ยืนยันไปที่ ' . $email . ' แล้ว อีเมลจะเปลี่ยนเมื่อกดยืนยัน' : ' · ยังเปลี่ยนอีเมลไม่ได้: ' . $m;
+            }
+            flash($msg, isset($ok) && !$ok ? 'warn' : 'ok');
             redirect(url('profile', ['u' => $me['username']]));
         }
     }
@@ -194,8 +201,10 @@ page_start('แก้ไขโปรไฟล์', 'profile');
     <input value="@<?= e($me['username']) ?>" disabled>
     <label for="display_name">ชื่อที่แสดง</label>
     <input id="display_name" name="display_name" value="<?= e($me['display_name']) ?>" maxlength="60" required>
-    <label for="email">อีเมล <small>ไม่บังคับ ไม่แสดงให้คนอื่นเห็น</small></label>
-    <input id="email" name="email" type="email" value="<?= e($me['email']) ?>">
+    <label for="email">อีเมล <small>ไม่แสดงให้คนอื่นเห็น เปลี่ยนแล้วต้องยืนยันอีเมลใหม่</small></label>
+    <input id="email" name="email" type="email" value="<?= e($me['email']) ?>" autocomplete="email">
+    <?php if ($me['email'] && $me['email_verified_at']): ?><small class="muted">✓ ยืนยันแล้ว</small><?php endif; ?>
+    <?php if ($me['pending_email']): ?><small class="note">รอยืนยันอีเมลใหม่ <?= e($me['pending_email']) ?> (เช็กกล่องจดหมาย)</small><?php endif; ?>
     <label for="bio">แนะนำตัว <small>ไม่เกิน 300 ตัวอักษร</small></label>
     <textarea id="bio" name="bio" rows="4" maxlength="300"><?= e($me['bio']) ?></textarea>
     <label class="check"><input type="checkbox" name="is_private" value="1"<?= $me['is_private'] ? ' checked' : '' ?>> <span><b>บัญชีส่วนตัว</b><br><small class="muted">คนอื่นค้นหาเจอและเห็นชื่อกับรูป แต่ดูโพสต์ แนะนำตัว และข้อมูลโปรไฟล์ไม่ได้ จนกว่าคุณจะตอบรับเป็นเพื่อน (คนที่คุณใส่ไว้ในวงยังเห็นได้ตามปกติ)</small></span></label>

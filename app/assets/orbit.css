@@ -401,3 +401,9 @@ body.has-stars::after{display:none}
   .pgrid{grid-template-columns:repeat(3,1fr);gap:3px;padding:8px}
   .cover-themes{grid-template-columns:repeat(2,1fr)}
 }
+
+/* หน้ายืนยันอีเมล */
+.verify-card{display:grid;gap:8px}
+.verify-ic{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:rgba(45,212,191,.14);border:1px solid rgba(45,212,191,.4);color:var(--o-cyan);box-shadow:0 0 24px -6px rgba(45,212,191,.6)}
+.verify-ic svg{width:26px;height:26px}
+.verify-card p{margin:0}

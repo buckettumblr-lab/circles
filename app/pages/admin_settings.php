@@ -10,6 +10,47 @@ if (is_post() && isset($_POST['pretty_off'])) {
     redirect(url('admin_settings'));
 }
 
+// ตั้งค่าเซิร์ฟเวอร์อีเมล (SMTP)
+if (is_post() && post('form') === 'smtp') {
+    check_csrf();
+    $host = post('smtp_host');
+    $port = (int)post('smtp_port');
+    $sec = in_array(post('smtp_secure'), ['tls', 'ssl', 'none'], true) ? post('smtp_secure') : 'tls';
+    $from = strtolower(post('mail_from'));
+    $err = [];
+    if ($host !== '' && !preg_match('/^[a-z0-9.-]+$/i', $host)) $err[] = 'ชื่อเซิร์ฟเวอร์ SMTP ไม่ถูกต้อง';
+    if ($port < 1 || $port > 65535) $err[] = 'พอร์ตต้องเป็นตัวเลข 1–65535';
+    if ($from !== '' && !filter_var($from, FILTER_VALIDATE_EMAIL)) $err[] = 'อีเมลผู้ส่งไม่ถูกต้อง';
+    if ($err) {
+        flash(implode("\n", $err), 'warn');
+    } else {
+        set_setting('smtp_host', $host);
+        set_setting('smtp_port', (string)$port);
+        set_setting('smtp_secure', $sec);
+        set_setting('smtp_user', post('smtp_user'));
+        if (post('smtp_pass') !== '') set_setting('smtp_pass', (string)$_POST['smtp_pass']);
+        if (isset($_POST['clear_pass'])) set_setting('smtp_pass', '');
+        set_setting('mail_from', $from);
+        set_setting('mail_from_name', mb_substr(post('mail_from_name'), 0, 60) ?: 'CircleS');
+        admin_log((int)$me['id'], null, 'settings', 'SMTP ' . ($host !== '' ? $host . ':' . $port : 'ปิด'));
+        flash('บันทึกการตั้งค่าอีเมลแล้ว');
+    }
+    redirect(url('admin_settings') . '#mail');
+}
+
+if (is_post() && post('form') === 'smtp_test') {
+    check_csrf();
+    $to = (string)$me['email'];
+    if ($to === '') {
+        flash('บัญชีของคุณยังไม่มีอีเมล ใส่อีเมลที่หน้าตั้งค่าโปรไฟล์ก่อน', 'warn');
+    } else {
+        [$ok, $msg] = send_mail($to, (string)$me['display_name'], 'ทดสอบส่งอีเมล · CircleS',
+            mail_layout('ทดสอบส่งอีเมล', '<p>ถ้าคุณเห็นอีเมลนี้ แปลว่า CircleS ส่งอีเมลได้แล้ว</p>'), "ถ้าคุณเห็นอีเมลนี้ แปลว่า CircleS ส่งอีเมลได้แล้ว");
+        flash($ok ? 'ส่งอีเมลทดสอบไปที่ ' . $to . ' แล้ว' : $msg, $ok ? 'ok' : 'warn');
+    }
+    redirect(url('admin_settings') . '#mail');
+}
+
 if (is_post()) {
     check_csrf();
     $cid = post('google_client_id');
@@ -89,4 +130,34 @@ page_start('ตั้งค่าระบบ', 'admin');
     <p class="muted">ตอนนี้ใช้ลิงก์แบบ <code>?p=profile&amp;u=ชื่อผู้ใช้</code> ต้องเพิ่มค่า FallbackResource ของโฟลเดอร์ /var/www/html/circles ในการตั้งค่า Apache ก่อน (ไม่ใช้ .htaccess) ระบบจะเปลี่ยนเป็นแบบสั้นเองอัตโนมัติ</p>
   <?php endif; ?>
 </section>
+<section class="card" id="mail">
+  <h2>ส่งอีเมล (SMTP) <?= mail_enabled() ? '<span class="tag st-ok">เปิดใช้งาน</span>' : '<span class="tag st-closed">ยังไม่ตั้งค่า</span>' ?></h2>
+  <p class="muted small">ใช้ส่งลิงก์ยืนยันอีเมลตอนสมัครสมาชิกและตอนเปลี่ยนอีเมล ถ้าใช้ Gmail หรือ Google Workspace: เซิร์ฟเวอร์ smtp.gmail.com พอร์ต 587 แบบ TLS ชื่อผู้ใช้คืออีเมล และรหัสผ่านเป็น "รหัสผ่านสำหรับแอป" (App password) ไม่ใช่รหัสผ่านปกติ</p>
+  <?php if (!mail_enabled()): ?><p class="note">ระหว่างที่ยังไม่ตั้งค่า ผู้สมัครใหม่จะยังยืนยันอีเมลไม่ได้ แอดมินยืนยันให้ได้ที่หน้าจัดการผู้ใช้</p><?php endif; ?>
+  <form method="post" class="form">
+    <?= csrf_field() ?><input type="hidden" name="form" value="smtp">
+    <label for="smtp_host">เซิร์ฟเวอร์ SMTP</label>
+    <input id="smtp_host" name="smtp_host" value="<?= e(setting('smtp_host', '')) ?>" placeholder="smtp.gmail.com" autocomplete="off">
+    <div class="field-vis">
+      <span><label for="smtp_port">พอร์ต</label><input id="smtp_port" name="smtp_port" type="number" min="1" max="65535" value="<?= e(setting('smtp_port', '587') ?: '587') ?>"></span>
+      <span><label for="smtp_secure">การเข้ารหัส</label><select id="smtp_secure" name="smtp_secure">
+        <?php foreach (['tls' => 'TLS (พอร์ต 587)', 'ssl' => 'SSL (พอร์ต 465)', 'none' => 'ไม่เข้ารหัส'] as $k => $l): ?><option value="<?= $k ?>"<?= (setting('smtp_secure', 'tls') ?: 'tls') === $k ? ' selected' : '' ?>><?= $l ?></option><?php endforeach; ?>
+      </select></span>
+    </div>
+    <label for="smtp_user">ชื่อผู้ใช้ SMTP <small>ส่วนใหญ่คืออีเมลผู้ส่ง</small></label>
+    <input id="smtp_user" name="smtp_user" value="<?= e(setting('smtp_user', '')) ?>" autocomplete="off">
+    <label for="smtp_pass">รหัสผ่าน SMTP <small><?= setting('smtp_pass') ? 'ตั้งไว้แล้ว เว้นว่าง = ใช้ค่าเดิม' : 'ยังไม่ได้ตั้ง' ?></small></label>
+    <input id="smtp_pass" name="smtp_pass" type="password" autocomplete="new-password">
+    <?php if (setting('smtp_pass')): ?><label class="check"><input type="checkbox" name="clear_pass" value="1"> <span>ลบรหัสผ่านที่ตั้งไว้</span></label><?php endif; ?>
+    <label for="mail_from">อีเมลผู้ส่ง</label>
+    <input id="mail_from" name="mail_from" type="email" value="<?= e(setting('mail_from', '')) ?>" placeholder="no-reply@example.com">
+    <label for="mail_from_name">ชื่อผู้ส่ง</label>
+    <input id="mail_from_name" name="mail_from_name" value="<?= e(setting('mail_from_name', 'CircleS') ?: 'CircleS') ?>" maxlength="60">
+    <button class="btn primary" type="submit">บันทึกการตั้งค่าอีเมล</button>
+  </form>
+  <?php if (mail_enabled()): ?>
+  <form method="post" class="row-gap"><?= csrf_field() ?><input type="hidden" name="form" value="smtp_test"><button class="btn" type="submit">ส่งอีเมลทดสอบไปที่ <?= e($me['email'] ?: '(ยังไม่มีอีเมล)') ?></button></form>
+  <?php endif; ?>
+</section>
+
 <?php page_end();
