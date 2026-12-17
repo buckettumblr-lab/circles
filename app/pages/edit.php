@@ -24,6 +24,69 @@ if (is_post()) {
         }
     }
 
+    if ($action === 'info') {
+        // ข้อมูลเพิ่มเติม + ใครเห็นแต่ละช่อง
+        $vis = fn(string $k) => in_array(post($k), ['public', 'friends', 'me'], true) ? post($k) : 'public';
+        $work = mb_substr(post('work'), 0, 100);
+        $city = mb_substr(post('city'), 0, 80);
+        $web = trim(post('website'));
+        if ($web !== '' && !preg_match('#^https?://#i', $web)) $web = 'https://' . $web;
+        if ($web !== '' && (!filter_var($web, FILTER_VALIDATE_URL) || mb_strlen($web) > 255)) $err[] = 'รูปแบบเว็บไซต์ไม่ถูกต้อง';
+        if (!$err) {
+            q('UPDATE users SET work = ?, work_vis = ?, city = ?, city_vis = ?, website = ?, website_vis = ? WHERE id = ?',
+                [$work ?: null, $vis('work_vis'), $city ?: null, $vis('city_vis'), $web ?: null, $vis('website_vis'), $me['id']]);
+            flash('บันทึกข้อมูลเพิ่มเติมแล้ว');
+            redirect(profile_url($me['username']));
+        }
+    }
+
+    if ($action === 'cover_theme') {
+        $t = post('theme');
+        if (isset(COVER_THEMES[$t])) {
+            $old = $me['cover_path'];
+            q('UPDATE users SET cover_theme = ?, cover_path = NULL WHERE id = ?', [$t, $me['id']]);
+            if ($old && preg_match('#^uploads/covers/[0-9]+-[0-9a-f]+\.jpg$#', $old)) @unlink(dirname(__DIR__) . '/' . $old);
+            flash('เปลี่ยนภาพปกแล้ว');
+            redirect(profile_url($me['username']));
+        }
+    }
+
+    if ($action === 'cover') {
+        $f = $_FILES['cover'] ?? null;
+        if (!$f || $f['error'] !== UPLOAD_ERR_OK) {
+            $err[] = 'อัปโหลดภาพปกไม่สำเร็จ ลองเลือกรูปใหม่';
+        } elseif ($f['size'] > 8 * 1024 * 1024) {
+            $err[] = 'ภาพปกใหญ่เกิน 8 MB';
+        } elseif (!function_exists('imagecreatefromstring')) {
+            $err[] = 'เซิร์ฟเวอร์ยังไม่มี PHP GD จึงตัดภาพปกไม่ได้';
+        } else {
+            $info = @getimagesize($f['tmp_name']);
+            $src = in_array($info[2] ?? 0, [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true) ? @imagecreatefromstring((string)file_get_contents($f['tmp_name'])) : false;
+            if (!$src) {
+                $err[] = 'ใช้ได้เฉพาะรูป JPG, PNG หรือ WEBP';
+            } else {
+                // ตัดเป็นสัดส่วน 3:1 ขนาด 1500x500
+                [$w, $h] = [imagesx($src), imagesy($src)];
+                $tw = 1500; $th = 500;
+                $sw = $w; $sh = (int)round($w / 3);
+                if ($sh > $h) { $sh = $h; $sw = $h * 3; }
+                $out = imagecreatetruecolor($tw, $th);
+                imagecopyresampled($out, $src, 0, 0, (int)(($w - $sw) / 2), (int)(($h - $sh) / 2), $tw, $th, $sw, $sh);
+                $dir = dirname(__DIR__) . '/uploads/covers';
+                if (!is_dir($dir)) @mkdir($dir, 02775, true);
+                $name = $me['id'] . '-' . bin2hex(random_bytes(6)) . '.jpg';
+                if (imagejpeg($out, "$dir/$name", 84)) {
+                    $old = $me['cover_path'];
+                    q('UPDATE users SET cover_path = ? WHERE id = ?', ['uploads/covers/' . $name, $me['id']]);
+                    if ($old && preg_match('#^uploads/covers/[0-9]+-[0-9a-f]+\.jpg$#', $old)) @unlink(dirname(__DIR__) . '/' . $old);
+                    flash('เปลี่ยนภาพปกแล้ว');
+                    redirect(profile_url($me['username']));
+                }
+                $err[] = 'บันทึกภาพปกไม่สำเร็จ โฟลเดอร์ uploads อาจไม่มีสิทธิ์เขียน';
+            }
+        }
+    }
+
     if ($action === 'password') {
         $cur = (string)($_POST['current'] ?? '');
         $new = (string)($_POST['new'] ?? '');
@@ -94,7 +157,7 @@ if (is_post()) {
             q('UPDATE users SET avatar_path = ? WHERE id = ?', [$newPath, $me['id']]);
             if ($old && preg_match('#^uploads/avatars/[0-9]+-[0-9a-f]+\.(jpg|png|webp)$#', $old)) @unlink(dirname(__DIR__) . '/' . $old);
             flash($newPath ? 'เปลี่ยนรูปโปรไฟล์แล้ว' : 'ลบรูปโปรไฟล์แล้ว');
-            redirect(url('edit'));
+            redirect(safe_back(post('back'), url('edit')));
         }
     }
     $me = q('SELECT * FROM users WHERE id = ?', [$me['id']])->fetch();
@@ -136,6 +199,39 @@ page_start('แก้ไขโปรไฟล์', 'profile');
     <label for="bio">แนะนำตัว <small>ไม่เกิน 300 ตัวอักษร</small></label>
     <textarea id="bio" name="bio" rows="4" maxlength="300"><?= e($me['bio']) ?></textarea>
     <label class="check"><input type="checkbox" name="is_private" value="1"<?= $me['is_private'] ? ' checked' : '' ?>> <span><b>บัญชีส่วนตัว</b><br><small class="muted">คนอื่นค้นหาเจอและเห็นชื่อกับรูป แต่ดูโพสต์ แนะนำตัว และข้อมูลโปรไฟล์ไม่ได้ จนกว่าคุณจะตอบรับเป็นเพื่อน (คนที่คุณใส่ไว้ในวงยังเห็นได้ตามปกติ)</small></span></label>
+    <button class="btn primary" type="submit">บันทึก</button>
+  </form>
+</section>
+
+<section class="card" id="cover">
+  <h2>ภาพปก</h2>
+  <div class="cover-prev" style="<?= cover_style($me) ?>"></div>
+  <form method="post" class="cover-themes">
+    <?= csrf_field() ?><input type="hidden" name="action" value="cover_theme">
+    <?php foreach (COVER_THEMES as $k => [$label, $css]): ?>
+      <button class="cover-swatch<?= !$me['cover_path'] && ($me['cover_theme'] ?: 'nebula') === $k ? ' on' : '' ?>" name="theme" value="<?= e($k) ?>" type="submit" style="background:<?= $css ?>" title="<?= e($label) ?>"><span><?= e($label) ?></span></button>
+    <?php endforeach; ?>
+  </form>
+  <form method="post" enctype="multipart/form-data" class="form row-form">
+    <?= csrf_field() ?><input type="hidden" name="action" value="cover">
+    <label class="btn" for="cover-file">อัปโหลดรูปของฉัน</label>
+    <input id="cover-file" name="cover" type="file" accept="image/jpeg,image/png,image/webp" class="sr" data-autosubmit required>
+    <small class="muted">JPG, PNG หรือ WEBP ไม่เกิน 8 MB ระบบตัดเป็นสัดส่วน 3:1 ให้</small>
+  </form>
+</section>
+
+<section class="card" id="info">
+  <h2>ข้อมูลเพิ่มเติม</h2>
+  <?php $vsel = function (string $name, string $cur): string { $o = ''; foreach (['public' => 'ทุกคนเห็น', 'friends' => 'เพื่อนเห็น', 'me' => 'เฉพาะฉัน'] as $k => $l) $o .= '<option value="' . $k . '"' . ($cur === $k ? ' selected' : '') . '>' . $l . '</option>'; return '<select name="' . $name . '" class="mini-select" aria-label="ใครเห็น">' . $o . '</select>'; }; ?>
+  <form method="post" class="form">
+    <?= csrf_field() ?><input type="hidden" name="action" value="info">
+    <label for="work">ที่ทำงาน / ตำแหน่ง</label>
+    <div class="field-vis"><input id="work" name="work" maxlength="100" value="<?= e($me['work']) ?>" placeholder="เช่น นักออกแบบ ที่ บริษัท ก"><?= $vsel('work_vis', $me['work_vis']) ?></div>
+    <label for="city">เมือง</label>
+    <div class="field-vis"><input id="city" name="city" maxlength="80" value="<?= e($me['city']) ?>" placeholder="เช่น นครปฐม"><?= $vsel('city_vis', $me['city_vis']) ?></div>
+    <label for="website">เว็บไซต์</label>
+    <div class="field-vis"><input id="website" name="website" maxlength="255" value="<?= e($me['website']) ?>" placeholder="https://"><?= $vsel('website_vis', $me['website_vis']) ?></div>
+    <small class="muted">"เพื่อนเห็น" คือเพื่อนที่ตอบรับแล้ว และคนที่คุณใส่ไว้ในวง</small>
     <button class="btn primary" type="submit">บันทึก</button>
   </form>
 </section>

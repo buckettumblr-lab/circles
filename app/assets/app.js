@@ -247,3 +247,28 @@
     start();
   }
 }
+
+{
+  // เลือกไฟล์แล้วส่งฟอร์มทันที (รูปโปรไฟล์, ภาพปก)
+  document.addEventListener('change', (e) => {
+    const i = e.target.closest('input[type=file][data-autosubmit]');
+    if (i && i.files.length && i.form) i.form.submit();
+  });
+
+  // แชร์โปรไฟล์: เปิดกล่อง QR + ลิงก์
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-share]');
+    if (!b) return;
+    const d = document.getElementById('share-dlg');
+    if (!d) return;
+    const box = d.querySelector('[data-qr]');
+    if (box && !box.dataset.done && typeof qrcode === 'function') {
+      const q = qrcode(0, 'M');
+      q.addData(b.dataset.share);
+      q.make();
+      box.innerHTML = q.createSvgTag({ cellSize: 5, margin: 3, scalable: true });
+      box.dataset.done = '1';
+    }
+    d.showModal();
+  });
+}
