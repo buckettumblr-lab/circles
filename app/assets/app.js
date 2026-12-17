@@ -215,7 +215,7 @@
     };
     resize();
     window.addEventListener('resize', resize);
-    const SPEED = 0.000035; // ยิ่งน้อยยิ่งช้า: ดาวหนึ่งดวงใช้ราว 28 วินาทีจากไกลสุดถึงขอบจอ
+    const SPEED = 0.000018; // ยิ่งน้อยยิ่งช้า: ดาวหนึ่งดวงใช้ราว 55 วินาทีจากไกลสุดถึงขอบจอ
     let last = performance.now(), raf = 0;
     const frame = (now) => {
       const dt = Math.min(now - last, 50);
