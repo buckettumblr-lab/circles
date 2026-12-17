@@ -69,7 +69,7 @@ function pretty_urls(): bool
 }
 
 const ROUTE_PAGES = [
-    'home' => '', 'people' => 'people', 'friends' => 'friends', 'circles' => 'circles', 'notifications' => 'notifications',
+    'home' => '', 'verify' => 'verify', 'people' => 'people', 'friends' => 'friends', 'circles' => 'circles', 'notifications' => 'notifications',
     'messages' => 'messages', 'support' => 'support', 'ticket' => 'ticket',
     'edit' => 'settings', 'login' => 'login', 'register' => 'register', 'logout' => 'logout', 'act' => 'act',
     'admin' => 'admin', 'admin_user' => 'admin/user', 'admin_tickets' => 'admin/tickets', 'admin_settings' => 'admin/settings',
@@ -77,7 +77,7 @@ const ROUTE_PAGES = [
 
 // ชื่อที่ห้ามใช้เป็นชื่อผู้ใช้ เพราะชนกับหน้าของระบบ
 const RESERVED_NAMES = [
-    'home', 'people', 'friends', 'circles', 'notifications', 'messages', 'support', 'ticket', 'settings', 'edit', 'login', 'register',
+    'home', 'verify', 'people', 'friends', 'circles', 'notifications', 'messages', 'support', 'ticket', 'settings', 'edit', 'login', 'register',
     'logout', 'act', 'admin', 'post', 'posts', 'profile', 'assets', 'uploads', 'demo', 'google', 'index', 'favicon',
     'manifest', 'api', 'about', 'help', 'search', 'explore', 'root', 'system', 'circle', 'www',
 ];
@@ -219,6 +219,8 @@ function need_login(): array
 {
     $u = me();
     if (!$u) redirect(url('login'));
+    // ยังไม่ยืนยันอีเมล: ใช้ได้แค่หน้ายืนยันอีเมลกับออกจากระบบ
+    if (empty($u['email_verified_at']) && !in_array($GLOBALS['__page'] ?? '', ['verify', 'logout'], true)) redirect(url('verify'));
     return $u;
 }
 
@@ -417,7 +419,7 @@ function page_start(string $title, string $active = '', bool|string $layout = fa
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=9">
-<link rel="stylesheet" href="<?= e(BASE) ?>assets/orbit.css?v=3">
+<link rel="stylesheet" href="<?= e(BASE) ?>assets/orbit.css?v=4">
 </head>
 <body class="orbit <?= $u ? 'in' : 'out' ?> pg-<?= e($active !== '' ? $active : 'other') ?> lay-<?= $wide ? 'wide' : 'std' ?>">
 <?php if ($u): ?>
@@ -583,3 +585,4 @@ function status_tag(string $status): string
 }
 
 require __DIR__ . '/lib_posts.php';
+require __DIR__ . '/lib_mail.php';

@@ -70,6 +70,15 @@ if (is_post()) {
                 flash('ชื่อที่แสดงต้องมี 1–60 ตัวอักษร', 'warn');
             }
             break;
+        case 'verify_email':
+            q('UPDATE users SET email_verified_at = NOW() WHERE id = ? AND email IS NOT NULL', [$u['id']]);
+            admin_log((int)$me['id'], (int)$u['id'], 'verify_email', (string)$u['email']);
+            flash('ยืนยันอีเมลให้แล้ว');
+            break;
+        case 'resend_verify':
+            [$ok, $msg] = send_verify_link($u, (string)$u['email'], 'verify');
+            flash($ok ? 'ส่งลิงก์ยืนยันไปที่ ' . $u['email'] . ' แล้ว' : $msg, $ok ? 'ok' : 'warn');
+            break;
         case 'remove_bio':
             q('UPDATE users SET bio = NULL WHERE id = ?', [$u['id']]);
             admin_log((int)$me['id'], (int)$u['id'], 'remove_bio');
@@ -89,7 +98,7 @@ $counts = q('SELECT
 $actNames = [
     'role' => 'เปลี่ยนบทบาท', 'suspend' => 'ระงับบัญชี', 'activate' => 'เปิดใช้งานบัญชี', 'reset_password' => 'รีเซ็ตรหัสผ่าน',
     'rename' => 'เปลี่ยนชื่อที่แสดง', 'remove_bio' => 'ลบคำแนะนำตัว', 'ticket_reply' => 'ตอบเรื่องที่แจ้ง',
-    'ticket_close' => 'ปิดเรื่อง', 'ticket_reopen' => 'เปิดเรื่องอีกครั้ง', 'settings' => 'ตั้งค่าระบบ',
+    'ticket_close' => 'ปิดเรื่อง', 'ticket_reopen' => 'เปิดเรื่องอีกครั้ง', 'settings' => 'ตั้งค่าระบบ', 'verify_email' => 'ยืนยันอีเมลให้',
 ];
 $reasons = ['ส่งข้อความรบกวนผู้อื่น', 'โพสต์เนื้อหาไม่เหมาะสม', 'บัญชีปลอมหรือสแปม', 'เจ้าของบัญชีขอปิดชั่วคราว'];
 
@@ -104,6 +113,7 @@ page_start('จัดการ ' . $u['display_name'], 'admin', true);
     <dl class="facts">
       <div><dt>บทบาท</dt><dd><?= $u['role'] === 'admin' ? '<span class="tag st-ans">ผู้ดูแลระบบ</span>' : 'ผู้ใช้' ?></dd></div>
       <div><dt>สถานะ</dt><dd><?= $u['status'] === 'active' ? '<span class="tag st-ok">ใช้งานได้</span>' : '<span class="tag st-closed">ถูกระงับ</span>' ?></dd></div>
+      <div><dt>อีเมล</dt><dd><?= $u['email'] ? e($u['email']) . ' ' . ($u['email_verified_at'] ? '<span class="tag st-ok">ยืนยันแล้ว</span>' : '<span class="tag st-closed">ยังไม่ยืนยัน</span>') : '<span class="muted">ไม่มี</span>' ?></dd></div>
       <div><dt>สมัครเมื่อ</dt><dd><?= e(thai_date($u['created_at'])) ?></dd></div>
       <div><dt>เข้าใช้ล่าสุด</dt><dd><?= e($u['last_login_at'] ? thai_date($u['last_login_at']) : 'ยังไม่เคย') ?></dd></div>
       <div><dt>โพสต์ / วง / ข้อความที่ส่ง</dt><dd><?= (int)$counts['posts'] ?> / <?= (int)$counts['circles'] ?> / <?= (int)$counts['sent'] ?></dd></div>
@@ -164,6 +174,10 @@ page_start('จัดการ ' . $u['display_name'], 'admin', true);
     <h2>ช่วยเหลือบัญชี</h2>
     <form method="post" class="stack"><?= csrf_field() ?>
       <button class="btn" name="action" value="reset_password">รีเซ็ตรหัสผ่าน สร้างรหัสชั่วคราว</button>
+      <?php if ($u['email'] && !$u['email_verified_at']): ?>
+        <button class="btn" name="action" value="resend_verify">ส่งลิงก์ยืนยันอีเมลอีกครั้ง</button>
+        <button class="btn" name="action" value="verify_email">ยืนยันอีเมลให้ (ตรวจสอบแล้วว่าเป็นเจ้าของจริง)</button>
+      <?php endif; ?>
       <?php if ($u['bio']): ?><button class="btn" name="action" value="remove_bio">ลบคำแนะนำตัวที่ไม่เหมาะสม</button><?php endif; ?>
     </form>
     <form method="post" class="form"><?= csrf_field() ?>

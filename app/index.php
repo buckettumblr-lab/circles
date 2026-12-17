@@ -48,4 +48,5 @@ if ($path === '' || $path === 'index.php') {
     }
 }
 
+$GLOBALS['__page'] = $p;
 require __DIR__ . '/pages/' . $p . '.php';

@@ -65,6 +65,7 @@ if ($link) {
     if ($verified && !$me['email'] && !q('SELECT 1 FROM users WHERE email = ?', [$email])->fetch()) {
         q('UPDATE users SET email = ? WHERE id = ?', [$email, $me['id']]);
     }
+    if ($verified && strcasecmp((string)$me['email'], $email) === 0) q('UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = ?', [$me['id']]);
     flash('เชื่อมบัญชี Google แล้ว ต่อไปกด "เข้าสู่ระบบด้วย Google" ได้เลย');
     redirect(url('edit'));
 }
@@ -73,7 +74,8 @@ if ($link) {
 $u = q('SELECT * FROM users WHERE google_sub = ?', [$sub])->fetch();
 if (!$u && $verified && $email !== '') {
     $u = q('SELECT * FROM users WHERE email = ?', [$email])->fetch();
-    if ($u && $u['status'] === 'active') q('UPDATE users SET google_sub = ? WHERE id = ?', [$sub, $u['id']]);
+    // Google ยืนยันแล้วว่าอีเมลนี้เป็นของเขา จึงนับว่ายืนยันอีเมลด้วย
+    if ($u && $u['status'] === 'active') q('UPDATE users SET google_sub = ?, email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = ?', [$sub, $u['id']]);
 }
 if ($u) {
     if ($u['status'] !== 'active') google_fail('บัญชีนี้ถูกระงับการใช้งาน ติดต่อผู้ดูแลระบบ');
@@ -94,7 +96,7 @@ for ($i = 0; !username_ok($username) || q('SELECT 1 FROM users WHERE username = 
     $username = $base . random_int(10, 9999);
     if ($i > 20) google_fail('สร้างชื่อผู้ใช้ไม่สำเร็จ ลองสมัครแบบปกติ');
 }
-q('INSERT INTO users (username, display_name, email, google_sub, role) VALUES (?,?,?,?,?)', [
+q('INSERT INTO users (username, display_name, email, email_verified_at, google_sub, role) VALUES (?,?,?,NOW(),?,?)', [
     $username, mb_substr($name, 0, 60), $email, $sub, $noUsers ? 'admin' : 'user',
 ]);
 $u = q('SELECT * FROM users WHERE id = ?', [(int)db()->lastInsertId()])->fetch();
