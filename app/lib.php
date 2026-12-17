@@ -566,7 +566,7 @@ function page_end(): void
 <?php
     }
     ?>
-<script src="<?= e(BASE) ?>assets/app.js?v=10" defer></script>
+<script src="<?= e(BASE) ?>assets/app.js?v=11" defer></script>
 </body>
 </html><?php
 }
