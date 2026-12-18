@@ -7,6 +7,14 @@ if (!is_file(__DIR__ . '/config.php')) {
     exit('ยังไม่มีไฟล์ config.php บนเซิร์ฟเวอร์');
 }
 $CFG = require __DIR__ . '/config.php';
+// เว็บนี้เป็นแบบไหน: 'circles' (หน้าตาขาว ระดับการมองเห็น 3 ขั้น) หรือ 'orbit' (อวกาศมืด 5 ขั้น + Black Hole)
+// เปลี่ยนเลขนี้ทุกครั้งที่แก้ CSS/JS เพื่อให้เบราว์เซอร์โหลดไฟล์ใหม่
+const ASSET_V = '20';
+define('FLAVOR', ($CFG['flavor'] ?? 'circles') === 'orbit' ? 'orbit' : 'circles');
+function is_orbit(): bool
+{
+    return FLAVOR === 'orbit';
+}
 date_default_timezone_set('Asia/Bangkok');
 
 define('BASE', rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/') . '/');
@@ -69,7 +77,7 @@ function pretty_urls(): bool
 }
 
 const ROUTE_PAGES = [
-    'home' => '', 'people' => 'people', 'friends' => 'friends', 'circles' => 'circles', 'notifications' => 'notifications',
+    'home' => '', 'blackbox' => 'blackbox', 'people' => 'people', 'friends' => 'friends', 'circles' => 'circles', 'notifications' => 'notifications',
     'messages' => 'messages', 'support' => 'support', 'ticket' => 'ticket',
     'edit' => 'settings', 'login' => 'login', 'register' => 'register', 'logout' => 'logout', 'act' => 'act',
     'admin' => 'admin', 'admin_user' => 'admin/user', 'admin_tickets' => 'admin/tickets', 'admin_settings' => 'admin/settings',
@@ -77,7 +85,7 @@ const ROUTE_PAGES = [
 
 // ชื่อที่ห้ามใช้เป็นชื่อผู้ใช้ เพราะชนกับหน้าของระบบ
 const RESERVED_NAMES = [
-    'home', 'people', 'friends', 'circles', 'notifications', 'messages', 'support', 'ticket', 'settings', 'edit', 'login', 'register',
+    'home', 'blackbox', 'people', 'friends', 'circles', 'notifications', 'messages', 'support', 'ticket', 'settings', 'edit', 'login', 'register',
     'logout', 'act', 'admin', 'post', 'posts', 'profile', 'assets', 'uploads', 'demo', 'google', 'index', 'favicon',
     'manifest', 'api', 'about', 'help', 'search', 'explore', 'root', 'system', 'circle', 'www',
 ];
@@ -378,13 +386,25 @@ function icon(string $name): string
         'users'   => '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
         'x'       => '<path d="M6 6l12 12M18 6 6 18"/>',
         'plus'    => '<path d="M12 5v14M5 12h14"/>',
+        'box'     => '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
     ][$name] ?? '';
     return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' . $p . '</svg>';
 }
 
-// ทุกหน้าใช้โครงแบบ Orbit: เมนูซ้าย | เนื้อหา | แถบขวา (สัญญาณ + แนะนำให้รู้จัก)
+// หน้าตาของแต่ละเว็บ: /orbit ใช้แบบ Orbit, /circles ใช้แบบขาว (ตั้งใน config.php ช่อง flavor)
 // $layout: false = มีแถบขวา, true = กว้างเต็ม (ไม่มีแถบขวา) ใช้กับหน้าข้อความและหลังบ้าน
 function page_start(string $title, string $active = '', bool|string $layout = false): void
+{
+    is_orbit() ? page_start_orbit($title, $active, $layout) : page_start_white($title, $active, $layout);
+}
+
+function page_end(): void
+{
+    is_orbit() ? page_end_orbit() : page_end_white();
+}
+
+// ---------- หน้าตาแบบ Orbit (/orbit): อวกาศมืด 3 คอลัมน์ ----------
+function page_start_orbit(string $title, string $active = '', bool|string $layout = false): void
 {
     $u = me();
     $f = flash();
@@ -393,6 +413,7 @@ function page_start(string $title, string $active = '', bool|string $layout = fa
     $GLOBALS['__wide'] = $wide;
     $nav = [
         ['home', 'หน้าแรก', url('home'), 'home', 0],
+        ['blackbox', 'Black Box', url('blackbox'), 'box', 0],
         ['people', 'ค้นหาคน', url('people'), 'search', 0],
         ['notifications', 'แจ้งเตือน', url('notifications'), 'bell', $b['notifications'] ?? 0],
         ['messages', 'ข้อความ', url('messages'), 'chat', $b['messages'] ?? 0],
@@ -408,7 +429,7 @@ function page_start(string $title, string $active = '', bool|string $layout = fa
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title><?= e($title) ?> · CircleS</title>
+<title><?= e($title) ?> · CircleS Orbit</title>
 <link rel="icon" href="<?= e(BASE) ?>assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="<?= e(BASE) ?>assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="<?= e(BASE) ?>assets/apple-touch-icon.png">
@@ -416,15 +437,15 @@ function page_start(string $title, string $active = '', bool|string $layout = fa
 <meta name="theme-color" content="#05070e">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=9">
-<link rel="stylesheet" href="<?= e(BASE) ?>assets/orbit.css?v=3">
+<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=<?= ASSET_V ?>">
+<link rel="stylesheet" href="<?= e(BASE) ?>assets/orbit.css?v=<?= ASSET_V ?>">
 </head>
 <body class="orbit <?= $u ? 'in' : 'out' ?> pg-<?= e($active !== '' ? $active : 'other') ?> lay-<?= $wide ? 'wide' : 'std' ?>">
 <?php if ($u): ?>
 <div class="o-shell<?= $wide ? ' wide' : '' ?>">
 <aside class="o-left" aria-label="เมนูหลัก">
   <div class="glass o-navbox">
-    <a class="o-brand" href="<?= e(url('home')) ?>" aria-label="CircleS หน้าแรก"><span class="o-logo"><?= logo(34) ?></span><span><span class="o-word">CircleS</span><span class="o-tag">วงของคุณ · ออนไลน์</span></span></a>
+    <a class="o-brand" href="<?= e(url('home')) ?>" aria-label="CircleS หน้าแรก"><span class="o-logo"><?= logo(34) ?></span><span><span class="o-word">CircleS</span><span class="o-tag">ORBIT · ออนไลน์</span></span></a>
     <nav class="o-nav">
       <?php foreach ($nav as [$key, $label, $href, $ic, $count]): ?>
       <a class="o-nav-btn<?= $active === $key ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $active === $key ? ' aria-current="page"' : '' ?>><span class="ic"><?= icon($ic) ?></span><span class="lb"><?= e($label) ?></span><?= $badge((int)$count) ?></a>
@@ -452,7 +473,7 @@ function page_start(string $title, string $active = '', bool|string $layout = fa
 </aside>
 <main class="main o-center">
   <header class="glass o-mhead">
-    <a class="o-brand" href="<?= e(url('home')) ?>" aria-label="CircleS หน้าแรก"><span class="o-logo"><?= logo(30) ?></span><span><span class="o-word">CircleS</span><span class="o-tag">วงของคุณ</span></span></a>
+    <a class="o-brand" href="<?= e(url('home')) ?>" aria-label="CircleS หน้าแรก"><span class="o-logo"><?= logo(30) ?></span><span><span class="o-word">CircleS</span><span class="o-tag">ORBIT</span></span></a>
     <div class="o-mhead-r">
       <a class="o-round" href="<?= e(url('people')) ?>" aria-label="ค้นหาคน"><?= icon('search') ?></a>
       <details class="o-mmenu">
@@ -478,7 +499,7 @@ function page_start(string $title, string $active = '', bool|string $layout = fa
     $GLOBALS['__active'] = $active;
 }
 
-function page_end(): void
+function page_end_orbit(): void
 {
     $u = me();
     echo '</main>';
@@ -566,7 +587,122 @@ function page_end(): void
 <?php
     }
     ?>
-<script src="<?= e(BASE) ?>assets/app.js?v=11" defer></script>
+<script src="<?= e(BASE) ?>assets/app.js?v=<?= ASSET_V ?>" defer></script>
+</body>
+</html><?php
+}
+
+
+// ---------- หน้าตาแบบขาว (/circles): แถบเมนูลอยด้านบน ----------
+function page_start_white(string $title, string $active = '', bool|string $layout = false): void
+{
+    $u = me();
+    $f = flash();
+    $b = $u ? badges($u) : [];
+    $bento = $layout === 'bento';
+    $wide = $layout === true || $bento;
+    $GLOBALS['__wide'] = $wide;
+    $nav = [
+        ['home', 'หน้าแรก', url('home'), 'home', 0],
+        ['people', 'ค้นหาคน', url('people'), 'search', 0],
+        ['notifications', 'แจ้งเตือน', url('notifications'), 'bell', $b['notifications'] ?? 0],
+        ['messages', 'ข้อความ', url('messages'), 'chat', $b['messages'] ?? 0],
+        ['friends', 'เพื่อน', url('friends'), 'users', $b['friends'] ?? 0],
+        ['circles', 'วงของฉัน', url('circles'), 'circles', 0],
+        ['profile', 'โปรไฟล์', $u ? profile_url($u['username']) : '#', 'user', 0],
+        ['support', 'แจ้งปัญหา', url('support'), 'help', $b['support'] ?? 0],
+    ];
+    if ($u && $u['role'] === 'admin') $nav[] = ['admin', 'หลังบ้าน', url('admin'), 'shield', $b['admin'] ?? 0];
+    ?><!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?= e($title) ?> · CircleS</title>
+<link rel="icon" href="<?= e(BASE) ?>assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="<?= e(BASE) ?>assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="<?= e(BASE) ?>assets/apple-touch-icon.png">
+<link rel="manifest" href="<?= e(BASE) ?>manifest.webmanifest">
+<meta name="theme-color" content="#F4F7F6">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="<?= e(BASE) ?>assets/app.css?v=<?= ASSET_V ?>">
+</head>
+<body class="<?= $u ? 'in' : 'out' ?> pg-<?= e($active !== '' ? $active : 'other') ?> lay-<?= $bento ? 'bento' : ($wide ? 'wide' : 'std') ?>">
+<div class="app<?= $u ? ' bento-app' : '' ?>">
+<?php if ($u): ?>
+<header class="topbar">
+  <a class="tb-brand" href="<?= e(url('home')) ?>" aria-label="CircleS หน้าแรก"><?= logo(30) ?><span>CircleS</span></a>
+  <nav class="tb-nav" aria-label="เมนูหลัก">
+    <?php foreach ($nav as [$key, $label, $href, $ic, $count]): if ($key === 'people' || $key === 'support') continue; ?>
+    <a class="tb-link<?= $active === $key ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $active === $key ? ' aria-current="page"' : '' ?>><span class="ic"><?= icon($ic) ?><?php if ($count): ?><b class="badge"><?= (int)$count > 99 ? '99+' : (int)$count ?></b><?php endif; ?></span><span class="lb"><?= e($label) ?></span></a>
+    <?php endforeach; ?>
+  </nav>
+  <div class="tb-right">
+    <a class="tb-round<?= $active === 'people' ? ' on' : '' ?>" href="<?= e(url('people')) ?>" aria-label="ค้นหาคน" title="ค้นหาคน"><?= icon('search') ?></a>
+    <a class="tb-post" href="<?= e(url('home')) ?>#compose" data-open="#compose-dlg" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>โพสต์</span></a>
+    <details class="tb-me">
+      <summary aria-label="บัญชีของฉัน"><?= avatar($u, 36) ?></summary>
+      <div class="tb-menu">
+        <a href="<?= e(profile_url($u['username'])) ?>"><b><?= e($u['display_name']) ?></b><small>@<?= e($u['username']) ?></small></a>
+        <a href="<?= e(url('edit')) ?>">แก้ไขโปรไฟล์</a>
+        <a href="<?= e(url('support')) ?>">แจ้งปัญหา</a>
+        <form method="post" action="<?= e(url('logout')) ?>"><?= csrf_field() ?><button type="submit">ออกจากระบบ</button></form>
+      </div>
+    </details>
+  </div>
+</header>
+<?php endif; ?>
+<?php if ($u): ?>
+<dialog id="compose-dlg" class="dlg" aria-labelledby="compose-dlg-t">
+  <div class="dlg-head"><h2 id="compose-dlg-t">สร้างโพสต์</h2><button class="icon-btn" type="button" data-close aria-label="ปิด" title="ปิด (Esc)"><?= icon('x') ?></button></div>
+  <?= compose_form($u, 'dlg') ?>
+</dialog>
+<?php endif; ?>
+<main class="main">
+<?php if ($f): ?><div class="flash <?= e($f[0]) ?>" role="status"><?= nl2br(e($f[1])) ?></div><?php endif;
+}
+
+function page_end_white(): void
+{
+    $u = me();
+    echo '</main>';
+    if ($u && empty($GLOBALS['__wide'])) {
+        $sugg = q("SELECT id, username, display_name, avatar_path FROM users WHERE status = 'active' AND id <> ? ORDER BY last_login_at IS NULL, last_login_at DESC LIMIT 5", [$u['id']])->fetchAll();
+        $openT = $u['role'] === 'admin' ? q("SELECT COUNT(*) FROM tickets WHERE status = 'open'")->fetchColumn() : 0;
+        ?>
+<aside class="side" aria-label="แถบข้าง">
+  <form method="get" action="<?= e(url('people')) ?>" class="side-search" role="search">
+    <?php if (!pretty_urls()): ?><input type="hidden" name="p" value="people"><?php endif; ?>
+    <label for="side-q" class="sr">ค้นหาคน</label>
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="side-q" name="q" placeholder="ค้นหาคน">
+  </form>
+  <?php if ($u['role'] === 'admin'): ?>
+  <section class="widget">
+    <h2>หลังบ้าน</h2>
+    <a class="w-row" href="<?= e(url('admin_tickets', ['s' => 'open'])) ?>"><span><b><?= (int)$openT ?> เรื่อง</b><small>รอแอดมินตอบ</small></span><span class="w-go">เปิดดู</span></a>
+    <a class="w-row" href="<?= e(url('admin')) ?>"><span><b>จัดการผู้ใช้</b><small>บทบาท ระงับ รีเซ็ตรหัสผ่าน</small></span><span class="w-go">เปิดดู</span></a>
+  </section>
+  <?php endif; ?>
+  <section class="widget">
+    <h2>คนในระบบ</h2>
+    <?php if (!$sugg): ?><p class="muted w-pad">ยังไม่มีผู้ใช้คนอื่น</p><?php endif; ?>
+    <?php foreach ($sugg as $s): ?>
+    <div class="w-row">
+      <a class="who" href="<?= e(profile_url($s['username'])) ?>"><?= avatar($s, 40) ?><span><b><?= e($s['display_name']) ?></b><small>@<?= e($s['username']) ?></small></span></a>
+      <a class="btn small dark" href="<?= e(url('messages', ['with' => $s['username']])) ?>">ทักทาย</a>
+    </div>
+    <?php endforeach; ?>
+    <a class="w-more" href="<?= e(url('people')) ?>">ดูทั้งหมด</a>
+  </section>
+  <p class="side-foot">CircleS · ต้นแบบ · <a href="<?= e(url('support')) ?>">แจ้งปัญหา</a></p>
+</aside>
+<?php
+    }
+    ?>
+</div>
+<script src="<?= e(BASE) ?>assets/app.js?v=<?= ASSET_V ?>" defer></script>
 </body>
 </html><?php
 }

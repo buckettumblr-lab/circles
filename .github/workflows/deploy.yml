@@ -1,5 +1,9 @@
 name: deploy
 
+# โค้ดชุดเดียว deploy ลง 2 เว็บ
+#   /var/www/html/circles  ฐานข้อมูล circles  หน้าตาขาว
+#   /var/www/html/orbit    ฐานข้อมูล orbit    หน้าตาอวกาศ Orbit (ข้ามถ้ายังไม่มีโฟลเดอร์)
+
 on:
   push:
     branches: [main]
@@ -12,14 +16,48 @@ concurrency:
 jobs:
   deploy:
     runs-on: [self-hosted, circles]
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - site: circles
+            db: circles
+            flavor: circles
+            required: true
+            skip_migrations: ""
+          - site: orbit
+            db: orbit
+            flavor: orbit
+            required: false
+            # เว็บใหม่ไม่ต้องมีผู้ใช้ทดสอบ test01–test10
+            skip_migrations: "004_test_users.sql"
+    env:
+      DEST: /var/www/html/${{ matrix.site }}
+      DB: ${{ matrix.db }}
+      FLAVOR: ${{ matrix.flavor }}
+      REQUIRED: ${{ matrix.required }}
+      SKIP_MIGRATIONS: ${{ matrix.skip_migrations }}
+      SITE: ${{ matrix.site }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Copy app/ to /var/www/html/circles
+      - name: Check target folder
+        id: target
+        run: |
+          if [ -d "$DEST" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          elif [ "$REQUIRED" = "true" ]; then
+            echo "::error::missing $DEST"; exit 1
+          else
+            echo "::warning::$DEST does not exist yet - skipping $SITE"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Copy app/ to ${{ env.DEST }}
+        if: steps.target.outputs.ok == 'true'
         run: |
           set -euo pipefail
-          DEST=/var/www/html/circles
-          test -d "$DEST" || { echo "missing $DEST"; exit 1; }
           command -v php >/dev/null || { echo "::error::PHP is not installed on this server"; exit 1; }
           php -m | grep -qi '^pdo_mysql$' || { echo "::error::PHP extension pdo_mysql is missing"; exit 1; }
           umask 022
@@ -31,7 +69,7 @@ jobs:
           if [ ! -f "$DEST/config.php" ]; then
             PASS=$(sed -n 's/^password=//p' /home/tor/.my.cnf | head -n1)
             test -n "$PASS" || { echo "::error::no password in /home/tor/.my.cnf"; exit 1; }
-            PASS="$PASS" php -r '$p = getenv("PASS"); echo "<?php\nreturn [\n    \x27db_host\x27 => \x27localhost\x27,\n    \x27db_name\x27 => \x27circles\x27,\n    \x27db_user\x27 => \x27circles\x27,\n    \x27db_pass\x27 => ", var_export($p, true), ",\n    \x27allow_register\x27 => true,\n];\n";' > "$DEST/config.php"
+            PASS="$PASS" DB="$DB" FLAVOR="$FLAVOR" php -r '$p = getenv("PASS"); echo "<?php\nreturn [\n    \x27db_host\x27 => \x27localhost\x27,\n    \x27db_name\x27 => ", var_export(getenv("DB"), true), ",\n    \x27db_user\x27 => \x27circles\x27,\n    \x27db_pass\x27 => ", var_export($p, true), ",\n    \x27allow_register\x27 => true,\n    \x27flavor\x27 => ", var_export(getenv("FLAVOR"), true), ",\n];\n";' > "$DEST/config.php"
             echo "created config.php"
           fi
           # web server user (www-data) may read config.php and write uploads/
@@ -47,19 +85,23 @@ jobs:
             chmod 777 "$DEST/uploads" "$DEST/uploads/avatars" "$DEST/uploads/posts" "$DEST/uploads/covers"
           fi
           php -l "$DEST/index.php" >/dev/null
-          echo "deployed $(git rev-parse --short HEAD) to $DEST"
+          echo "deployed $(git rev-parse --short HEAD) to $DEST ($FLAVOR)"
 
       - name: Run new database migrations (each file once)
+        if: steps.target.outputs.ok == 'true'
         run: |
           set -euo pipefail
-          MY="mysql --defaults-file=/home/tor/.my.cnf"
+          MY="mysql --defaults-file=/home/tor/.my.cnf --database=$DB"
           $MY -e "CREATE TABLE IF NOT EXISTS schema_migrations (filename VARCHAR(190) NOT NULL PRIMARY KEY, applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+          for s in $SKIP_MIGRATIONS; do
+            $MY -e "INSERT IGNORE INTO schema_migrations (filename) VALUES ('$s')"
+          done
           shopt -s nullglob
           for f in $(ls db/migrations/*.sql | sort); do
             name=$(basename "$f")
             done=$($MY -N -e "SELECT COUNT(*) FROM schema_migrations WHERE filename='$name'")
             if [ "$done" = "0" ]; then
-              echo "applying $name"
+              echo "applying $name to $DB"
               $MY < "$f"
               $MY -e "INSERT INTO schema_migrations (filename) VALUES ('$name')"
             else
@@ -67,12 +109,12 @@ jobs:
             fi
           done
 
-      - name: Check short URLs (/circles/username)
+      - name: Check short URLs (/${{ env.SITE }}/username)
+        if: steps.target.outputs.ok == 'true'
         run: |
-          code=$(curl -s -o /tmp/circles_ping -w '%{http_code}' http://127.0.0.1/circles/__ping || true)
-          server=$(curl -sI http://127.0.0.1/circles/ | sed -n 's/^[Ss]erver: //p' | tr -d '\r' || true)
-          if [ "$code" = "200" ] && grep -qx ok /tmp/circles_ping; then
-            echo "short URLs on (server: $server)"
+          code=$(curl -s -o /tmp/${SITE}_ping -w '%{http_code}' http://127.0.0.1/$SITE/__ping || true)
+          if [ "$code" = "200" ] && grep -qx ok /tmp/${SITE}_ping; then
+            echo "short URLs on for /$SITE"
           else
-            echo "::warning::short URLs off (HTTP $code, server: $server) - site still works with ?p= links"
+            echo "::warning::short URLs off for /$SITE (HTTP $code) - site still works with ?p= links"
           fi

@@ -120,33 +120,49 @@
     if (f && !confirm(f.dataset.confirm)) e.preventDefault();
   }, true);
 
-  // ระยะการมองเห็น: แถบเลื่อน 3 ขั้น ผูกกับปุ่มเลือก (เฉพาะฉัน / วงที่เลือก / สาธารณะ)
+  // ระยะการมองเห็น: แถบเลื่อนผูกกับปุ่มเลือก (/circles 3 ขั้น, /orbit 5 ขั้น + สวิตช์ On Timeline)
   document.querySelectorAll('form.compose').forEach((f) => {
+    const rangeBox = f.querySelector('[data-range]');
     const range = f.querySelector('[data-range-input]');
-    const radios = [...f.querySelectorAll('input[name=visibility]')];
+    const radios = [...f.querySelectorAll('input[name=visibility], input[name=level]')];
     const label = f.querySelector('[data-range-label]');
     const circBox = f.querySelector('[data-range-circles]');
     const boxes = [...f.querySelectorAll('input[name="circles[]"]')];
+    const circleSteps = ((rangeBox && rangeBox.dataset.circleSteps) || '2').split(',');
+    const tl = f.querySelector('input[name=ontimeline]');
+    const tlWrap = f.querySelector('[data-timeline]');
+    const tlHelp = f.querySelector('[data-timeline-help]');
+    let tlManual = tl ? tl.checked : true;
+    const max = range ? Number(range.max) : 3;
     const sync = () => {
       const r = radios.find((x) => x.checked) || radios[0];
       if (!r) return;
       const step = r.dataset.step;
       if (range) {
         range.value = step;
-        range.style.setProperty('--p', ((step - 1) / 2 * 100) + '%');
+        range.style.setProperty('--p', ((step - 1) / (max - 1) * 100) + '%');
       }
       f.dataset.step = step;
-      if (circBox) circBox.hidden = step !== '2';
+      if (circBox) circBox.hidden = !circleSteps.includes(step);
       let desc = r.dataset.desc;
-      if (step === '2') {
+      if (circleSteps.includes(step)) {
         const n = boxes.filter((b) => b.checked).length;
-        desc = n ? 'เห็นเฉพาะ ' + n + ' วงที่เลือก' : 'ยังไม่ได้เลือกวง: เห็นเฉพาะคุณ';
+        desc = n ? desc + ' · ' + n + ' วง' : 'ยังไม่ได้เลือกวง';
       }
       if (label) label.textContent = r.parentElement.textContent.trim() + ' · ' + desc;
+      if (tl) {
+        // Black Box เป็นคลังถาวร: บังคับเปิด On Timeline
+        const isBox = r.name === 'level' && step === '2';
+        if (isBox) { tl.checked = true; tl.disabled = true; } else if (tl.disabled) { tl.disabled = false; tl.checked = tlManual; }
+        if (tlWrap) { tlWrap.classList.toggle('locked', isBox); tlWrap.classList.toggle('hole', !tl.checked); }
+        if (tlHelp) tlHelp.textContent = isBox ? 'ล็อกไว้: Black Box เก็บถาวรเสมอ' : (tl.checked ? 'เปิด: โพสต์อยู่ถาวร' : 'ปิด: Black Hole หายเองใน 24 ชั่วโมง');
+      }
     };
     if (range) range.addEventListener('input', () => { const r = radios.find((x) => x.dataset.step === range.value); if (r) r.checked = true; sync(); });
     radios.forEach((r) => r.addEventListener('change', sync));
     boxes.forEach((b) => b.addEventListener('change', sync));
+    if (tl) tl.addEventListener('change', () => { tlManual = tl.checked; sync(); });
+    // ฟอร์มส่งค่าช่องที่ปิดอยู่ไม่ได้: Black Box ส่ง ontimeline เองฝั่งเซิร์ฟเวอร์
     sync();
 
     // นับตัวอักษร
@@ -271,4 +287,21 @@
     }
     d.showModal();
   });
+}
+
+{
+  // Black Hole: นับถอยหลังและลดแถบเวลาทุก 30 วินาที หมดเวลาแล้วซ่อนโพสต์
+  const tick = () => {
+    const now = Date.now();
+    document.querySelectorAll('.post[data-expires]').forEach((p) => {
+      const exp = Number(p.dataset.expires), made = Number(p.dataset.created);
+      const left = Math.max(0, exp - now);
+      const t = p.querySelector('[data-decay-text]');
+      if (t) { const h = Math.floor(left / 3600000), m = Math.floor((left % 3600000) / 60000); t.textContent = h + ' ชม. ' + String(m).padStart(2, '0') + ' นาที'; }
+      const fill = p.querySelector('.decay-fill');
+      if (fill && exp > made) fill.style.width = Math.max(3, Math.min(100, left / (exp - made) * 100)) + '%';
+      if (left <= 0) p.classList.add('gone');
+    });
+  };
+  if (document.querySelector('.post[data-expires]')) { tick(); setInterval(tick, 30000); }
 }

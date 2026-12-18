@@ -52,3 +52,12 @@ PHP 8.1+ (pdo_mysql, gd ถ้ามีจะย่อรูปโปรไฟ�
 - ฐานข้อมูล `circles` บน 10.0.0.69 ผู้ใช้ `circles@localhost` (รหัสอยู่ใน `/home/tor/.my.cnf` บนเซิร์ฟเวอร์เท่านั้น)
 - ไฟล์ใน `db/migrations/` ถูกรันตามลำดับชื่อไฟล์ ไฟล์ละครั้ง ตอน deploy และบันทึกไว้ในตาราง `schema_migrations`
 - ห้ามแก้ไฟล์ migration ที่รันไปแล้ว ให้เพิ่มไฟล์ใหม่ เช่น `002_xxx.sql` แทน
+
+## สองเว็บจากโค้ดชุดเดียว
+
+| เว็บ | โฟลเดอร์ | ฐานข้อมูล | หน้าตา | ระดับการมองเห็น |
+|---|---|---|---|---|
+| `/circles` | /var/www/html/circles | circles | ขาว แถบเมนูลอยด้านบน | 3 ขั้น: เฉพาะฉัน / วงที่เลือก / สาธารณะ |
+| `/orbit` | /var/www/html/orbit | orbit | อวกาศมืด 3 คอลัมน์ | 5 ขั้น: Only Me / Black Box / Planet / Galaxy / Space + On Timeline (ปิด = Black Hole หายใน 24 ชม.) |
+
+ค่า `flavor` ใน config.php ของแต่ละโฟลเดอร์บอกว่าเป็นเว็บไหน (ไม่มีค่า = circles) workflow deploy ลงทั้งสองโฟลเดอร์และรัน migration แยกฐานข้อมูล

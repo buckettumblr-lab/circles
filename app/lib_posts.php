@@ -12,14 +12,15 @@ const POST_MAX_IMAGES = 4;
 //   โพสต์ที่ส่งถึงวงหรือถึงตัวเราโดยตรง เห็นได้เสมอ (เจ้าของเลือกเอง)
 function vis_sql(int $uid): array
 {
-    $sql = "p.deleted_at IS NULL AND au.status = 'active' AND (
+    $close = "(EXISTS (SELECT 1 FROM friendships f WHERE f.status = 'accepted' AND ((f.requester_id = au.id AND f.addressee_id = ?) OR (f.addressee_id = au.id AND f.requester_id = ?)))
+            OR EXISTS (SELECT 1 FROM circle_members cmo JOIN circles co ON co.id = cmo.circle_id WHERE co.owner_id = au.id AND cmo.member_id = ?))";
+    $sql = "p.deleted_at IS NULL AND (p.expires_at IS NULL OR p.expires_at > NOW()) AND au.status = 'active' AND (
         p.author_id = ?
-        OR (p.visibility = 'public' AND (au.is_private = 0
-            OR EXISTS (SELECT 1 FROM friendships f WHERE f.status = 'accepted' AND ((f.requester_id = au.id AND f.addressee_id = ?) OR (f.addressee_id = au.id AND f.requester_id = ?)))
-            OR EXISTS (SELECT 1 FROM circle_members cmo JOIN circles co ON co.id = cmo.circle_id WHERE co.owner_id = au.id AND cmo.member_id = ?)))
+        OR (p.visibility = 'public' AND (au.is_private = 0 OR $close))
+        OR (p.visibility = 'friends' AND $close)
         OR EXISTS (SELECT 1 FROM post_audience_circles pac JOIN circle_members cm ON cm.circle_id = pac.circle_id WHERE pac.post_id = p.id AND cm.member_id = ?)
         OR EXISTS (SELECT 1 FROM post_audience_users pau WHERE pau.post_id = p.id AND pau.user_id = ?))";
-    return [$sql, [$uid, $uid, $uid, $uid, $uid, $uid]];
+    return [$sql, array_fill(0, 9, $uid)];
 }
 
 // ---------- เพื่อน และบัญชีส่วนตัว ----------
@@ -189,13 +190,40 @@ function notify(int $to, int $actor, string $type, ?int $postId = null, ?int $co
     q('INSERT INTO notifications (user_id, actor_id, type, post_id, comment_id) VALUES (?,?,?,?,?)', [$to, $actor, $type, $postId, $commentId]);
 }
 
+// ระดับการมองเห็นของเว็บ /orbit
+const ORBIT_LEVELS = [
+    1 => ['me', '🔒', 'Only Me', 'เห็นคนเดียว (และคนที่แท็ก)'],
+    2 => ['box', '📦', 'Black Box', 'คลังถาวรของวงที่เลือก ไม่ขึ้นฟีด'],
+    3 => ['planet', '🔴', 'Planet', 'คนในวงที่เลือก ขึ้นฟีดตามปกติ'],
+    4 => ['galaxy', '🟡', 'Galaxy', 'เพื่อนทั้งหมด และทุกคนในวงของคุณ'],
+    5 => ['space', '🔵', 'Space', 'สาธารณะ ทุกคนเห็น'],
+];
+
 function audience_label(array $p, int $viewer): string
 {
+    if (is_orbit()) {
+        $lv = ORBIT_LEVELS[(int)($p['level'] ?? 3)] ?? ORBIT_LEVELS[3];
+        $label = $lv[1] . ' ' . $lv[2];
+        if (in_array((int)$p['level'], [2, 3], true) && (int)$p['author_id'] === $viewer && $p['circle_names']) $label .= ' · ' . implode(', ', $p['circle_names']);
+        return $label;
+    }
     if ($p['visibility'] === 'public') return 'สาธารณะ';
     if ((int)$p['author_id'] === $viewer) {
         return $p['circle_names'] ? implode(', ', $p['circle_names']) : 'เฉพาะฉัน';
     }
     return 'เฉพาะวง';
+}
+
+function decay_text(string $expires): string
+{
+    $left = max(0, strtotime($expires) - time());
+    return intdiv($left, 3600) . ' ชม. ' . str_pad((string)intdiv($left % 3600, 60), 2, '0', STR_PAD_LEFT) . ' นาที';
+}
+
+function decay_pct(string $created, string $expires): int
+{
+    $total = max(1, strtotime($expires) - strtotime($created));
+    return max(3, min(100, (int)round((strtotime($expires) - time()) / $total * 100)));
 }
 
 function act_form(string $action, array $fields, string $inner, string $class = '', string $attrs = ''): string
@@ -232,11 +260,14 @@ function render_post(array $p, array $me, bool $full = false): string
     $mine = (int)$p['author_id'] === (int)$me['id'];
     $canDel = $mine || $me['role'] === 'admin';
     $link = post_url((int)$p['id']);
-    $h = '<article class="post" id="p' . (int)$p['id'] . '">';
+    $hole = !empty($p['expires_at']);
+    $h = '<article class="post' . ($hole ? ' black-hole' : '') . (is_orbit() && (int)($p['level'] ?? 0) === 2 ? ' black-box' : '') . '" id="p' . (int)$p['id'] . '"'
+        . ($hole ? ' data-expires="' . (strtotime((string)$p['expires_at']) * 1000) . '" data-created="' . (strtotime((string)$p['created_at']) * 1000) . '"' : '') . '>';
     $h .= '<a class="post-av" href="' . e(profile_url($p['username'])) . '">' . avatar(['id' => $p['author_id'], 'display_name' => $p['display_name'], 'avatar_path' => $p['avatar_path']], 44) . '</a>';
     $h .= '<div class="post-main"><div class="post-top"><a class="post-name" href="' . e(profile_url($p['username'])) . '"><b>' . e($p['display_name']) . '</b> <span>@' . e($p['username']) . '</span></a>';
     $h .= '<span class="post-meta"><a href="' . e($link) . '" title="' . e(thai_date($p['created_at'])) . '">' . e(ago($p['created_at'])) . '</a> · '
-        . '<span class="aud">' . post_icon($p['visibility'] === 'public' ? 'globe' : 'ring') . e(audience_label($p, (int)$me['id'])) . '</span></span>';
+        . '<span class="aud">' . (is_orbit() ? '' : post_icon($p['visibility'] === 'public' ? 'globe' : 'ring')) . e(audience_label($p, (int)$me['id'])) . '</span></span>';
+    if ($hole) $h .= '<span class="decay-badge" data-decay title="Black Hole: โพสต์นี้จะหายเองเมื่อครบ 24 ชั่วโมง">⏳ <span data-decay-text>' . e(decay_text((string)$p['expires_at'])) . '</span></span>';
     if (!empty($p['_pinned'])) $h .= '<span class="pin-tag">' . post_icon('pin') . 'ปักหมุด</span>';
     if ($mine && !empty($p['_canpin'])) {
         $pinned = !empty($p['_pinned']);
@@ -256,6 +287,7 @@ function render_post(array $p, array $me, bool $full = false): string
         }
         $h .= '</div>';
     }
+    if ($hole) $h .= '<div class="decay-track" aria-hidden="true"><div class="decay-fill" style="width:' . decay_pct((string)$p['created_at'], (string)$p['expires_at']) . '%"></div></div>';
     $h .= '<div class="post-acts">';
     $h .= '<a class="pa" href="' . e($link) . '#comments" aria-label="ความเห็น ' . (int)$p['comment_count'] . '">' . post_icon('comment') . '<span>' . ((int)$p['comment_count'] ?: '') . '</span></a>';
     $h .= act_form('like', ['id' => $p['id']], '<button class="pa like' . ($p['liked'] ? ' on' : '') . '" type="submit" aria-pressed="' . ($p['liked'] ? 'true' : 'false') . '" aria-label="ถูกใจ">'
@@ -264,28 +296,44 @@ function render_post(array $p, array $me, bool $full = false): string
     return $h;
 }
 
-// กล่องโพสต์: ช่องข้อความ + "ระยะการมองเห็น" 3 ขั้น (เฉพาะฉัน / วงที่เลือก / สาธารณะ) + รูป
+// กล่องโพสต์: ช่องข้อความ + "ระยะการมองเห็น" + รูป
+//   /circles: 3 ขั้น (เฉพาะฉัน / วงที่เลือก / สาธารณะ)
+//   /orbit:   5 ขั้น (Only Me / Black Box / Planet / Galaxy / Space) + สวิตช์ On Timeline (ปิด = Black Hole 24 ชม.)
 function compose_form(array $me, string $idPrefix = 'c'): string
 {
     $circles = my_circles((int)$me['id']);
-    $start = $circles ? 'circles' : 'public';
-    $steps = [
-        ['me', 1, 'เฉพาะฉัน', 'เก็บไว้ดูคนเดียว (และคนที่แท็ก)'],
-        ['circles', 2, 'วงที่เลือก', 'เห็นเฉพาะคนในวงที่ติ๊ก'],
-        ['public', 3, 'สาธารณะ', 'ทุกคนในระบบเห็นได้'],
-    ];
+    $orbit = is_orbit();
+    if ($orbit) {
+        $steps = [];
+        foreach (ORBIT_LEVELS as $n => [$key, $emoji, $label, $desc]) $steps[] = [(string)$n, $n, $emoji . ' ' . $label, $desc];
+        $start = $circles ? '3' : '5';
+        $name = 'level';
+        $circleSteps = '2,3';
+    } else {
+        $steps = [
+            ['me', 1, 'เฉพาะฉัน', 'เก็บไว้ดูคนเดียว (และคนที่แท็ก)'],
+            ['circles', 2, 'วงที่เลือก', 'เห็นเฉพาะคนในวงที่ติ๊ก'],
+            ['public', 3, 'สาธารณะ', 'ทุกคนในระบบเห็นได้'],
+        ];
+        $start = $circles ? 'circles' : 'public';
+        $name = 'visibility';
+        $circleSteps = '2';
+    }
+    $max = count($steps);
+    $startN = 1;
+    foreach ($steps as [$val, $n]) if ($val === $start) $startN = $n;
     $id = fn(string $k) => $idPrefix . '-' . $k;
     $h = '<form class="compose" method="post" action="' . e(url('act')) . '" enctype="multipart/form-data">' . csrf_field()
         . '<input type="hidden" name="a" value="post_create"><input type="hidden" name="back" value="' . e($_SERVER['REQUEST_URI'] ?? BASE) . '">'
         . '<label class="sr" for="' . $id('body') . '">ข้อความโพสต์</label>'
         . '<textarea id="' . $id('body') . '" name="body" rows="3" maxlength="5000" class="composer-textarea" placeholder="ส่งความคิดของคุณเข้าวง… พิมพ์ @ชื่อผู้ใช้ เพื่อแท็กเพื่อน"></textarea>'
         . '<div class="thumbs" data-thumbs></div>'
-        . '<fieldset class="o-range" data-range>'
+        . '<fieldset class="o-range" data-range data-circle-steps="' . $circleSteps . '">'
         . '<div class="o-range-top"><legend>ระยะการมองเห็น</legend><span class="mono o-range-badge" data-range-label></span></div>'
-        . '<input type="range" class="o-slider" min="1" max="3" step="1" value="' . ($start === 'circles' ? 2 : 3) . '" data-range-input aria-label="ระยะการมองเห็น" tabindex="-1">'
-        . '<div class="o-steps">';
+        . '<input type="range" class="o-slider" min="1" max="' . $max . '" step="1" value="' . $startN . '" data-range-input aria-label="ระยะการมองเห็น" tabindex="-1">'
+        . '<div class="o-steps" style="grid-template-columns:repeat(' . $max . ',1fr)">';
     foreach ($steps as [$val, $n, $label, $desc]) {
-        $h .= '<label class="o-step"><input type="radio" name="visibility" value="' . $val . '" data-step="' . $n . '" data-desc="' . e($desc) . '"' . ($val === $start ? ' checked' : '') . '><span>' . e($label) . '</span></label>';
+        $h .= '<label class="o-step"><input type="radio" name="' . $name . '" value="' . $val . '" data-step="' . $n . '" data-desc="' . e($desc) . '"' . ($val === $start ? ' checked' : '') . '><span>' . e($label) . '</span></label>';
     }
     $h .= '</div><div class="o-circles" data-range-circles>';
     if ($circles) {
@@ -296,7 +344,12 @@ function compose_form(array $me, string $idPrefix = 'c'): string
     } else {
         $h .= '<span class="muted small">ยังไม่มีวง <a href="' . e(url('circles')) . '">สร้างวงแรก</a></span>';
     }
-    $h .= '</div></fieldset>'
+    $h .= '</div>';
+    if ($orbit) {
+        $h .= '<label class="timeline-switch" data-timeline><span><b>🌠 On Timeline</b><small class="mono" data-timeline-help>เปิด: โพสต์อยู่ถาวร</small></span>'
+            . '<input type="checkbox" name="ontimeline" value="1" checked role="switch" class="o-switch"></label>';
+    }
+    $h .= '</fieldset>'
         . '<div class="compose-bar"><label class="filter-chip file-btn">' . post_icon('image') . '<span>แนบรูป (สูงสุด ' . POST_MAX_IMAGES . ')</span>'
         . '<input type="file" name="images[]" accept="image/jpeg,image/png,image/webp" multiple data-thumbs-for></label>'
         . '<button class="btn primary launch" type="submit"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 12l16-8-6 16-2-6z"/></svg> โพสต์</button></div>'

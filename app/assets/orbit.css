@@ -401,3 +401,31 @@ body.has-stars::after{display:none}
   .pgrid{grid-template-columns:repeat(3,1fr);gap:3px;padding:8px}
   .cover-themes{grid-template-columns:repeat(2,1fr)}
 }
+
+/* ---------- On Timeline / Black Hole / Black Box ---------- */
+.timeline-switch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:10px 14px;border-radius:14px;
+  background:rgba(8,13,28,.5);border:1px solid rgba(148,163,184,.12);cursor:pointer}
+.timeline-switch>span{display:grid;gap:2px}
+.timeline-switch b{font-size:14px;font-weight:600}
+.timeline-switch small{font-size:11px;color:var(--o-dim)}
+.timeline-switch.hole{border-color:rgba(251,191,36,.38);background:rgba(245,158,11,.08)}
+.timeline-switch.hole small{color:#fde68a}
+.timeline-switch.locked{border-color:rgba(168,85,247,.42);background:rgba(88,28,135,.16);cursor:not-allowed}
+.timeline-switch.locked small{color:#d8b4fe}
+.orbit input.o-switch{-webkit-appearance:none;appearance:none;width:44px;height:24px;min-height:0;padding:0;border-radius:999px;position:relative;cursor:pointer;flex:none;
+  background:rgba(148,163,184,.25);border:1px solid rgba(148,163,184,.35);transition:background .2s ease}
+.orbit input.o-switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#e2e8f0;transition:transform .2s ease}
+.orbit input.o-switch:checked{background:var(--o-cyan);border-color:var(--o-cyan);box-shadow:0 0 14px rgba(45,212,191,.6)}
+.orbit input.o-switch:checked::after{transform:translateX(20px)}
+.orbit input.o-switch:disabled{opacity:.75;cursor:not-allowed}
+.decay-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-family:var(--mono);font-size:12px;font-weight:500;
+  color:#fde68a;background:rgba(245,158,11,.14);border:1px solid rgba(251,191,36,.38);box-shadow:0 0 16px -4px rgba(251,191,36,.35);white-space:nowrap}
+.post .decay-badge{margin-left:auto}
+.post .decay-badge+.post-pin,.post .decay-badge+.post-del{margin-left:0}
+.decay-track{grid-column:1/-1;height:3px;width:100%;border-radius:999px;background:rgba(148,163,184,.14);overflow:hidden;margin-top:6px}
+.decay-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#f43f5e);box-shadow:0 0 10px rgba(245,158,11,.6);transition:width 1s linear}
+.o-feed .post.black-hole,.orbit .post.black-hole{background:linear-gradient(155deg,rgba(10,12,24,.85),rgba(20,12,34,.78));border-color:rgba(251,191,36,.24)}
+.orbit .post.black-box .aud{color:#e9d5ff;border-color:rgba(168,85,247,.42);background:rgba(168,85,247,.12)}
+.post.gone{display:none}
+.orbit .o-step span{font-size:11px;padding:6px 2px}
+@media (max-width:767px){.orbit .o-step span{font-size:10px}}
