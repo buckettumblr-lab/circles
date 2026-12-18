@@ -41,13 +41,23 @@ case 'post_create':
     if (count($files) > POST_MAX_IMAGES) back_to($back, 'ใส่รูปได้ไม่เกิน ' . POST_MAX_IMAGES . ' รูปต่อโพสต์', 'err');
     if ($body === '' && !$files) back_to($back, 'พิมพ์ข้อความหรือเลือกรูปก่อนโพสต์', 'err');
 
-    $public = post('visibility') === 'public';
+    // ระดับการมองเห็น: /orbit ใช้ level 1–5, /circles ใช้ visibility me / circles / public
+    if (is_orbit()) {
+        $level = max(1, min(5, (int)($_POST['level'] ?? 3)));
+    } else {
+        $level = post('visibility') === 'public' ? 5 : (post('visibility') === 'me' ? 1 : 3);
+    }
+    $public = $level === 5;
+    $vis = $public ? 'public' : ($level === 4 ? 'friends' : 'circles');
+    // Black Hole: ปิด On Timeline = หายเองใน 24 ชั่วโมง (Black Box เก็บถาวรเสมอ)
+    $hole = is_orbit() && $level !== 2 && empty($_POST['ontimeline']);
     $circleIds = [];
-    if (!$public && post('visibility') !== 'me') {
+    if (in_array($level, [2, 3], true)) {
         foreach ((array)($_POST['circles'] ?? []) as $c) {
             if (own_circle((int)$c, $uid)) $circleIds[] = (int)$c;
         }
     }
+    if ($level === 2 && !$circleIds) back_to($back, 'Black Box ต้องเลือกวงอย่างน้อย 1 วง', 'err');
     // คนที่ถูกแท็ก (ต้องมีตัวตนและยังใช้งานอยู่)
     $tagged = [];
     foreach (array_slice(mentions($body), 0, 20) as $un) {
@@ -56,7 +66,8 @@ case 'post_create':
     }
 
     db()->beginTransaction();
-    q('INSERT INTO posts (author_id, body, visibility) VALUES (?,?,?)', [$uid, $body === '' ? null : $body, $public ? 'public' : 'circles']);
+    q('INSERT INTO posts (author_id, body, visibility, level, expires_at) VALUES (?,?,?,?,' . ($hole ? 'NOW() + INTERVAL 24 HOUR' : 'NULL') . ')',
+        [$uid, $body === '' ? null : $body, $vis, $level]);
     $pid = (int)db()->lastInsertId();
     foreach ($circleIds as $c) q('INSERT IGNORE INTO post_audience_circles (post_id, circle_id) VALUES (?,?)', [$pid, $c]);
     foreach ($tagged as $t) {
@@ -76,6 +87,12 @@ case 'post_create':
     }
     db()->commit();
     foreach ($tagged as $t) notify($t, $uid, 'tag', $pid);
+    if (is_orbit()) {
+        $lv = ORBIT_LEVELS[$level];
+        $msg = 'โพสต์แล้ว · ' . $lv[1] . ' ' . $lv[2] . ($hole ? ' · Black Hole หายใน 24 ชั่วโมง' : '');
+        if ($level === 2) back_to(url('blackbox'), $msg . ' · เก็บในคลัง Black Box');
+        back_to(preg_replace('/#.*$/', '', $back) . '#p' . $pid, $msg);
+    }
     $who = $public ? 'ทุกคน' : ($circleIds ? 'คนในวงที่เลือก' : 'เฉพาะคุณ' . ($tagged ? 'และคนที่แท็ก' : ''));
     back_to(preg_replace('/#.*$/', '', $back) . '#p' . $pid, "โพสต์แล้ว · $who เห็นได้");
 

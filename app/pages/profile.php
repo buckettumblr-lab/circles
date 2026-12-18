@@ -18,7 +18,7 @@ $before = (int)($_GET['before'] ?? 0);
 $limit = 20;
 
 [$vis, $vp] = vis_sql($uid);
-$postCount = (int)q("SELECT COUNT(*) FROM posts p JOIN users au ON au.id = p.author_id WHERE $vis AND p.author_id = ?", array_merge($vp, [$u['id']]))->fetchColumn();
+$postCount = (int)q("SELECT COUNT(*) FROM posts p JOIN users au ON au.id = p.author_id WHERE $vis AND p.author_id = ? AND p.level <> 2", array_merge($vp, [$u['id']]))->fetchColumn();
 $friendCount = (int)q("SELECT COUNT(*) FROM friendships WHERE (requester_id = ? OR addressee_id = ?) AND status = 'accepted'", [$u['id'], $u['id']])->fetchColumn();
 $mutual = $self ? ['n' => 0, 'list' => []] : mutual_friends($uid, (int)$u['id']);
 $myCircles = $self ? [] : my_circles($uid);
@@ -39,16 +39,16 @@ if ($canView || $tab !== 'photos') {
             $pinned = load_post($uid, (int)$u['pinned_post_id']);
             if ($pinned && (int)$pinned['author_id'] !== (int)$u['id']) $pinned = null;
         }
-        $list = load_posts($uid, 'p.author_id = ?' . ($pinned ? ' AND p.id <> ?' : ''), $pinned ? [$u['id'], $pinned['id']] : [$u['id']], $limit + 1, $before);
+        $list = load_posts($uid, 'p.author_id = ? AND p.level <> 2' . ($pinned ? ' AND p.id <> ?' : ''), $pinned ? [$u['id'], $pinned['id']] : [$u['id']], $limit + 1, $before);
     } elseif ($tab === 'tagged') {
-        $list = load_posts($uid, 'EXISTS (SELECT 1 FROM post_tags pt WHERE pt.post_id = p.id AND pt.user_id = ?)', [$u['id']], $limit + 1, $before);
+        $list = load_posts($uid, 'p.level <> 2 AND EXISTS (SELECT 1 FROM post_tags pt WHERE pt.post_id = p.id AND pt.user_id = ?)', [$u['id']], $limit + 1, $before);
     }
     $more = count($list) > $limit;
     $list = array_slice($list, 0, $limit);
 }
 if ($tab === 'photos' && $canView) {
     $photos = q("SELECT m.path, m.post_id FROM post_media m JOIN posts p ON p.id = m.post_id JOIN users au ON au.id = p.author_id
-                 WHERE $vis AND p.author_id = ? AND m.kind = 'image' ORDER BY p.id DESC, m.sort_order LIMIT 60", array_merge($vp, [$u['id']]))->fetchAll();
+                 WHERE $vis AND p.author_id = ? AND p.level <> 2 AND m.kind = 'image' ORDER BY p.id DESC, m.sort_order LIMIT 60", array_merge($vp, [$u['id']]))->fetchAll();
 }
 
 $profileLink = public_base() . (pretty_urls() ? rawurlencode($u['username']) : '?p=profile&u=' . rawurlencode($u['username']));
@@ -78,7 +78,7 @@ page_start($u['display_name'] . ' (@' . $u['username'] . ')', $self ? 'profile' 
         <?php if ($self): ?>
           <a class="btn" href="<?= e(url('edit')) ?>">แก้ไขโปรไฟล์</a>
         <?php else: ?>
-          <?php if ($rel !== 'friends' && ($u['is_private'] || $rel !== 'none')): ?><?= friend_button($u, $me, false) ?><?php endif; ?>
+          <?php if ($rel !== 'friends' && (is_orbit() || $u['is_private'] || $rel !== 'none')): ?><?= friend_button($u, $me, false) ?><?php endif; ?>
           <?php if ($canView && $u['status'] === 'active'): ?>
             <details class="o-pop">
               <summary class="btn"><?= $inMine ? 'ในวง: ' . e(implode(', ', $inMine)) : '+ ใส่วง' ?> ▾</summary>

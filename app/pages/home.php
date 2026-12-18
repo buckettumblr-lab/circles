@@ -1,6 +1,11 @@
 <?php
 defined('BASE') || exit;
 
+if (!is_orbit()) {
+    require __DIR__ . '/home_white.php';
+    return;
+}
+
 // หน้าแรก: กล่องโพสต์ + ตัวกรองฟีด + โพสต์เรียงตามเวลา (แถบขวามีสัญญาณและแนะนำให้รู้จัก)
 //   ค่าเริ่มต้น = โพสต์ของฉัน + คนในวงของฉัน + โพสต์ที่ส่งถึงฉันโดยตรง
 //   ?c=วง    = เฉพาะคนในวงนั้น
@@ -28,7 +33,8 @@ if ($cid) {
     $params = [$uid, $uid, $uid, $uid];
 }
 $limit = 20;
-$posts = load_posts($uid, $where, $params, $limit + 1, $before);
+// Black Box ไม่ขึ้นฟีด ดูได้ที่หน้า Black Box
+$posts = load_posts($uid, "($where) AND p.level <> 2", $params, $limit + 1, $before);
 $more = count($posts) > $limit;
 $posts = array_slice($posts, 0, $limit);
 $oldest = $posts ? (int)end($posts)['id'] : 0;

@@ -47,7 +47,7 @@ page_start('ค้นหาคน', 'people');
       <?= act_form('member_add', ['user' => $p['id']], '<label class="sr" for="ac' . (int)$p['id'] . '">เลือกวง</label><select id="ac' . (int)$p['id'] . '" name="circle" class="mini-select">'
           . implode('', array_map(fn($c) => '<option value="' . (int)$c['id'] . '">' . e($c['name']) . '</option>', $circles)) . '</select><button class="btn small" type="submit">ใส่วง</button>', 'inline-form') ?>
       <?php endif; ?>
-      <?php $rel = relation((int)$me['id'], (int)$p['id']); if ($p['is_private'] || $rel !== 'none'): ?><?= friend_button($p, $me) ?><?php endif; ?>
+      <?php $rel = relation((int)$me['id'], (int)$p['id']); if (is_orbit() || $p['is_private'] || $rel !== 'none'): ?><?= friend_button($p, $me) ?><?php endif; ?>
       <?php if (!$p['is_private'] || $rel === 'friends'): ?><a class="btn small" href="<?= e(url('messages', ['with' => $p['username']])) ?>">ข้อความ</a><?php endif; ?>
     </div>
   </li>
